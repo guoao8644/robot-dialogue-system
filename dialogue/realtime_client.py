@@ -110,6 +110,9 @@ class RealtimeDialogue:
         self._ws = None
         self._audio_out = bytearray()
         self._prefix_pending = False
+        # ツアーを 1 箇所ずつ進めるためのゲート:
+        # ユーザーが話すと True になり、move_to を 1 回実行すると False に戻る
+        self._user_spoke = True
         # エコー対策: ロボット発話中はマイク送信を止める（--barge-in で無効化）
         self.allow_barge_in = allow_barge_in
         self._last_play_ts = 0.0
@@ -241,7 +244,14 @@ class RealtimeDialogue:
         if name == "select_motion":
             return c.command_motion(args.get("motion_name", ""))
         if name == "move_to":
-            return c.command_move_to(args.get("location", ""))
+            if not self._user_spoke:
+                return {"ok": False,
+                        "error": "お客様の返事を待ってから次の移動をしてください。"
+                                 "まず質問がないか聞いて、発話を終えてください。"}
+            result = c.command_move_to(args.get("location", ""))
+            if result.get("ok"):
+                self._user_spoke = False
+            return result
         if name == "walk_command":
             return c.command_walk(args.get("direction", "stop"),
                                   args.get("steps", 1) or 1)
@@ -321,6 +331,7 @@ class RealtimeDialogue:
                 asyncio.create_task(self._handle_function_call(ev))
 
             elif t == "input_audio_buffer.speech_started":
+                self._user_spoke = True
                 # barge-in: drop queued robot speech, stop the current gesture
                 self._audio_out.clear()
                 self.controller.stop_gesture()
