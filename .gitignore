@@ -1,0 +1,14 @@
+# API キーなどの秘密情報（絶対にコミットしない）
+.env
+
+# 仮想環境
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db

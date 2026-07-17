@@ -1,0 +1,104 @@
+<mujoco model="g1_store_scene">
+  <!-- Store layout ported from mobile-robot-dialogue-system (scene_43dof.xml).
+       Robot start: (0, 0), facing +x (toward the user). Store depth: +y.
+       Room: x in [-2, 2] (4 m wide), y in [-1, 9] (10 m deep). -->
+  <include file="../g1/g1.xml"/>
+
+  <statistic center="0 3 0.8" extent="7.0"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="-45" elevation="-25" offwidth="1280" offheight="720"/>
+    <quality shadowsize="4096"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.25 0.20 0.15" rgb2="0.18 0.14 0.10"
+      markrgb="0.70 0.65 0.55" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="8 4" reflectance="0.15"/>
+    <material name="wall_mat" rgba="0.75 0.70 0.60 0.7"/>
+  </asset>
+
+  <worldbody>
+    <light pos="1 4 4" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+
+    <!-- walls -->
+    <geom name="wall_back" type="box" size="2.0 0.05 0.75" pos="0 9 0.75" material="wall_mat"/>
+    <geom name="wall_front" type="box" size="2.0 0.05 0.75" pos="0 -1 0.75" material="wall_mat"/>
+    <geom name="wall_left" type="box" size="0.05 4.0 0.75" pos="2 5 0.75" material="wall_mat"/>
+    <geom name="wall_half_partition" type="box" size="0.5 0.05 0.75" pos="1.5 1 0.75" material="wall_mat"/>
+    <geom name="wall_right" type="box" size="0.05 5.05 0.75" pos="-2 4 0.75" material="wall_mat"/>
+
+    <!-- shelves (along left wall, x=+1.78) -->
+    <geom name="shelf_north_back" type="box" size="0.2 1.5 0.38" pos="1.78 7.5 0.38" rgba="0.55 0.38 0.22 1"/>
+    <geom name="shelf_north_mid" type="box" size="0.2 2.5 0.38" pos="1.78 3.5 0.38" rgba="0.55 0.38 0.22 1"/>
+
+    <!-- shelves (along right wall, x=-1.78) -->
+    <geom name="shelf_south_back" type="box" size="0.2 1.5 0.38" pos="-1.78 7.5 0.38" rgba="0.55 0.38 0.22 1"/>
+    <geom name="shelf_south_mid" type="box" size="0.2 2.5 0.38" pos="-1.78 3.5 0.38" rgba="0.55 0.38 0.22 1"/>
+
+    <!-- extra shelves (entrance area) -->
+    <geom name="shelf_south_east" type="box" size="0.2 1.0 0.38" pos="-1.78 0 0.38" rgba="0.55 0.38 0.22 1"/>
+    <geom name="shelf_partition_side" type="box" size="0.4 0.2 0.38" pos="1.5 1.25 0.38" rgba="0.55 0.38 0.22 1"/>
+
+    <!-- meeting counter (back of store, y~7.8) -->
+    <geom name="counter_table" type="box" size="0.9 0.4 0.38" pos="-0.5 7.8 0.38" rgba="0.30 0.28 0.22 1"/>
+    <geom name="counter_chair_outer1" type="cylinder" size="0.2 0.225" pos="0 7.05 0.225" rgba="0.40 0.35 0.30 1"/>
+    <geom name="counter_chair_outer2" type="cylinder" size="0.2 0.225" pos="-1 7.05 0.225" rgba="0.40 0.35 0.30 1"/>
+    <geom name="counter_chair_inner" type="cylinder" size="0.2 0.225" pos="-0.5 8.55 0.225" rgba="0.40 0.35 0.30 1"/>
+
+    <!-- ═ 装飾・商品は products.xml で定義（gen スクリプトで生成） ═ -->
+    <include file="products.xml"/>
+
+    <!-- cash register -->
+    <geom name="register_counter" type="box" size="0.2 0.35 0.38" pos="0.65 7.8 0.38" rgba="0.82 0.80 0.75 1"/>
+    <geom name="register_terminal" type="box" size="0.07 0.07 0.17" pos="0.65 7.45 0.82" rgba="0.15 0.15 0.18 1"/>
+
+    <!-- overhead camera at the back counter, looking toward the entrance -->
+    <camera name="counter" pos="0 7.5 2.0" xyaxes="-1 0 0  0 -0.5 0.866" fovy="80"/>
+    <!-- fixed three-quarter view of the whole store -->
+    <camera name="overview" pos="5.2 -3.6 4.6" xyaxes="0.72 0.69 0  -0.33 0.35 0.88" fovy="55"/>
+
+    <!-- robot start marker -->
+    <site name="com_marker" pos="0.0 0.0 0.05" size="0.05" rgba="1 0 0 1" type="sphere"/>
+
+    <!-- grid waypoints (1 m spacing). (1,1) is blocked by the partition. -->
+    <geom name="grid_n1_0" type="cylinder" pos="-1.0 0.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_1" type="cylinder" pos="-1.0 1.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_2" type="cylinder" pos="-1.0 2.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_3" type="cylinder" pos="-1.0 3.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_4" type="cylinder" pos="-1.0 4.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_5" type="cylinder" pos="-1.0 5.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_n1_6" type="cylinder" pos="-1.0 6.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_0" type="cylinder" pos="0.0 0.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_1" type="cylinder" pos="0.0 1.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_2" type="cylinder" pos="0.0 2.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_3" type="cylinder" pos="0.0 3.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_4" type="cylinder" pos="0.0 4.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_5" type="cylinder" pos="0.0 5.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_0_6" type="cylinder" pos="0.0 6.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_0" type="cylinder" pos="1.0 0.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_2" type="cylinder" pos="1.0 2.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_3" type="cylinder" pos="1.0 3.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_4" type="cylinder" pos="1.0 4.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_5" type="cylinder" pos="1.0 5.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+    <geom name="grid_1_6" type="cylinder" pos="1.0 6.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
+
+    <!-- user model (simple capsule human, ~1.27 m, same as reference scene) -->
+    <body name="user" mocap="true" pos="1.5 0 0.65" quat="0 0 0 1">
+      <geom type="sphere" size="0.10" pos="0 0 0.52" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
+      <geom type="sphere" size="0.025" pos="0.10  0.04 0.535" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
+      <geom type="sphere" size="0.025" pos="0.10 -0.04 0.535" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 0 0.37 0 0 0.42" size="0.035" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 0 0.37 0 0 0.02" size="0.095" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0  0.13 0.34 0  0.15 -0.13" size="0.055" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 -0.13 0.34 0 -0.15 -0.13" size="0.055" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0  0.075 0.00 0  0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 -0.075 0.00 0 -0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
+      <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0 0 0 1" fovy="70"/>
+    </body>
+  </worldbody>
+</mujoco>
