@@ -67,7 +67,7 @@ python main.py --text       # macOS: mjpython main.py --text
 # m wave / go register / w 3 / stop / q などのコマンドで操作
 ```
 
-## 3. カスタマイズ（授業の課題はここ）
+## 3. カスタマイズ
 
 | 変えたいもの | 編集するファイル |
 |------|------|
