@@ -2,7 +2,7 @@
   <!-- Store layout ported from mobile-robot-dialogue-system (scene_43dof.xml).
        Robot start: (0, 0), facing +x (toward the user). Store depth: +y.
        Room: x in [-2, 2] (4 m wide), y in [-1, 9] (10 m deep). -->
-  <include file="../../g1/g1.xml"/>
+  <include file="../g1/g1.xml"/>
 
   <statistic center="0 3 0.8" extent="7.0"/>
 

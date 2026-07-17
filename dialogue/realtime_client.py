@@ -109,6 +109,7 @@ class RealtimeDialogue:
         self.out_device = out_device
         self._ws = None
         self._audio_out = bytearray()
+        self._prefix_pending = False
         # エコー対策: ロボット発話中はマイク送信を止める（--barge-in で無効化）
         self.allow_barge_in = allow_barge_in
         self._last_play_ts = 0.0
@@ -248,6 +249,19 @@ class RealtimeDialogue:
             return c.status()
         return {"ok": False, "error": f"unknown tool {name}"}
 
+    async def _wait_for_arrival(self, eta_sec):
+        """移動が完了する（アクションキューが空になる）まで待つ。
+
+        移動系ツールはこれにより「到着してから」結果を返す。GPT は結果が
+        届くまで次の発話を生成しないので、ツアーのテンポが歩行と同期する。
+        （asyncio.sleep なので音声ストリームはブロックしない）"""
+        timeout = max(10.0, float(eta_sec) * 2 + 10)
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            await asyncio.sleep(0.2)
+            if self.controller.status()["current_action"] == "idle":
+                break
+
     async def _handle_function_call(self, ev):
         name = ev.get("name", "")
         call_id = ev.get("call_id", "")
@@ -256,6 +270,11 @@ class RealtimeDialogue:
         except json.JSONDecodeError:
             args = {}
         result = self._run_tool(name, args)
+        moving = (name in ("move_to", "walk_command") and result.get("ok")
+                  and args.get("direction") != "stop")
+        if moving:
+            await self._wait_for_arrival(result.get("eta_sec", 10))
+            result = {"ok": True, "arrived": True, **self.controller.status()}
         await self._send({
             "type": "conversation.item.create",
             "item": {
@@ -289,6 +308,9 @@ class RealtimeDialogue:
 
             elif t in ("response.output_audio_transcript.delta",
                        "response.audio_transcript.delta"):
+                if self._prefix_pending:
+                    print("🤖 ジーワン: ", end="", flush=True)
+                    self._prefix_pending = False
                 print(ev.get("delta", ""), end="", flush=True)
 
             elif t in ("response.output_audio_transcript.done",
@@ -310,7 +332,9 @@ class RealtimeDialogue:
                     print(f"👤 ユーザー: {tr}")
 
             elif t == "response.created":
-                print("🤖 ジーワン: ", end="", flush=True)
+                # プレフィックスは最初の発話テキストが届いた時にだけ表示する
+                # （function call だけの response で連続表示されるのを防ぐ）
+                self._prefix_pending = True
 
             elif t == "error":
                 print(f"\n[realtime エラー] {ev.get('error', ev)}")

@@ -76,9 +76,8 @@ mjpython main.py --text     # m wave / go register / w 3 / stop / q など
 robot-dialogue-system/
 ├── prompts/        ★ プロンプト（store.txt / rules.txt）
 ├── main.py           エントリポイント
-├── g1/               Unitree G1 ロボットモデル
 ├── motions/          モーションデータ 39 種
-├── scenes/           シーン（store）
+├── scenes/           シーン（store）+ G1 ロボットモデル（g1）
 ├── robot_sim/        動作再生・歩行・経路探索
 └── dialogue/         GPT-Realtime クライアント
 ```
