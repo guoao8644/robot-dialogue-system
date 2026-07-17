@@ -138,10 +138,10 @@ class RealtimeDialogue:
                 "audio": {
                     "input": {
                         "format": {"type": "audio/pcm", "rate": SAMPLE_RATE},
-                        "transcription": {"model": "whisper-1", "language": "ja"},
+                        "transcription": {"model": "whisper-1"},  # 言語は自動判定（日本語以外で話しても文字化けしない）
                         "turn_detection": {
                             "type": "server_vad",
-                            "threshold": 0.5,
+                            "threshold": 0.6,
                             "prefix_padding_ms": 300,
                             "silence_duration_ms": 700,
                         },
@@ -161,10 +161,10 @@ class RealtimeDialogue:
                 "voice": self.voice,
                 "input_audio_format": "pcm16",
                 "output_audio_format": "pcm16",
-                "input_audio_transcription": {"model": "whisper-1", "language": "ja"},
+                "input_audio_transcription": {"model": "whisper-1"},
                 "turn_detection": {
                     "type": "server_vad",
-                    "threshold": 0.5,
+                    "threshold": 0.6,
                     "prefix_padding_ms": 300,
                     "silence_duration_ms": 700,
                 },
