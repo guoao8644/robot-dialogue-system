@@ -34,9 +34,12 @@ VOICE=marin
 
 ## 2. 実行
 
+**`run_windows.bat` をダブルクリック**（macOS: `run_mac.sh`）で起動します。
+
+ターミナルから起動する場合：
+
 ```bash
-python main.py         # Windows はこちら
-mjpython main.py       # macOS はこちら（普通の python では窓が開きません）
+python main.py         # Windows（macOS は mjpython main.py。普通の python では窓が開きません）
 ```
 
 ウィンドウが開いて `🎤 話しかけてください` と出たら、マイクに話すだけ：
@@ -56,7 +59,7 @@ mjpython main.py       # macOS はこちら（普通の python では窓が開�
 **API キーなしで試す**（テキストで操作）：
 
 ```bash
-python main.py --text       # macOS: mjpython main.py --text
+run_windows.bat --text      # macOS: ./run_mac.sh --text
 # m wave / go register / w 3 / stop / q などのコマンドで操作
 ```
 
