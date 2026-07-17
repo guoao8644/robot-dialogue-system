@@ -16,11 +16,11 @@ macOS / Windows 対応。GPU 不要。
 ```bash
 cd robot-dialogue-system
 
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate             # macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-cp .env.example .env               # Windows: copy .env.example .env
+copy .env.example .env             # macOS: cp .env.example .env
 ```
 
 `.env` を開いて自分の OpenAI API キーを記入します：
@@ -35,8 +35,8 @@ VOICE=marin
 ## 2. 実行
 
 ```bash
-mjpython main.py       # macOS はこちら（普通の python では窓が開きません）
 python main.py         # Windows はこちら
+mjpython main.py       # macOS はこちら（普通の python では窓が開きません）
 ```
 
 ウィンドウが開いて `🎤 話しかけてください` と出たら、マイクに話すだけ：
@@ -56,7 +56,8 @@ python main.py         # Windows はこちら
 **API キーなしで試す**（テキストで操作）：
 
 ```bash
-mjpython main.py --text     # m wave / go register / w 3 / stop / q など
+python main.py --text       # macOS: mjpython main.py --text
+# m wave / go register / w 3 / stop / q などのコマンドで操作
 ```
 
 ## 3. カスタマイズ（授業の課題はここ）
