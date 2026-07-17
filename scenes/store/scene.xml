@@ -63,7 +63,7 @@
     <camera name="overview" pos="5.2 -3.6 4.6" xyaxes="0.72 0.69 0  -0.33 0.35 0.88" fovy="55"/>
 
     <!-- robot start marker -->
-    <site name="com_marker" pos="-1.0 0.0 0.05" size="0.05" rgba="1 0 0 1" type="sphere"/>
+    <site name="com_marker" pos="0.0 0.0 0.05" size="0.05" rgba="1 0 0 1" type="sphere"/>
 
     <!-- grid waypoints (1 m spacing). (1,1) is blocked by the partition. -->
     <geom name="grid_n1_0" type="cylinder" pos="-1.0 0.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
@@ -88,7 +88,7 @@
     <geom name="grid_1_6" type="cylinder" pos="1.0 6.0 0.003" size="0.10 0.003" rgba="0.1 0.6 1 0.6" contype="0" conaffinity="0"/>
 
     <!-- user model (simple capsule human, ~1.27 m, same as reference scene) -->
-    <body name="user" mocap="true" pos="1.5 0 0.65" quat="0 0 0 1">
+    <body name="user" mocap="true" pos="1.8 0 0.65" quat="0 0 0 1">
       <geom type="sphere" size="0.10" pos="0 0 0.52" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
       <geom type="sphere" size="0.025" pos="0.10  0.04 0.535" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
       <geom type="sphere" size="0.025" pos="0.10 -0.04 0.535" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
@@ -98,7 +98,7 @@
       <geom type="capsule" fromto="0 -0.13 0.34 0 -0.15 -0.13" size="0.055" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0  0.075 0.00 0  0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 -0.075 0.00 0 -0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
-      <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0 0 0 1" fovy="70"/>
+      <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0  0.139 0 0.990" fovy="70"/>
     </body>
   </worldbody>
 </mujoco>
