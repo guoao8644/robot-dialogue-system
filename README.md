@@ -35,12 +35,11 @@ VOICE=marin
 ## 2. 実行
 
 ```bash
-run_windows.bat        # Windows（ダブルクリックでも OK）
-./run_mac.sh           # macOS
+python main.py         # Windows（macOS: mjpython main.py）
 ```
 
-> スクリプトは .venv の Python を自動で使います
-> （手動起動は `python main.py`、macOS のみ `mjpython main.py`）。
+> インストール①の仮想環境を有効化したターミナルで実行してください。
+> ダブルクリックで起動したい場合は `run_windows.bat` / `run_mac.sh` も使えます（.venv を自動使用）。
 
 ウィンドウが開いて `🎤 話しかけてください` と出たら、マイクに話すだけ：
 
@@ -59,7 +58,7 @@ run_windows.bat        # Windows（ダブルクリックでも OK）
 **API キーなしで試す**（テキストで操作）：
 
 ```bash
-run_windows.bat --text      # macOS: ./run_mac.sh --text
+python main.py --text       # macOS: mjpython main.py --text
 # m wave / go register / w 3 / stop / q などのコマンドで操作
 ```
 
