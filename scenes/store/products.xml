@@ -1,138 +1,40 @@
 <mujocoinclude>
-  <!-- 左棚: 飲み物・食品コーナー -->
-  <geom name="pr001" type="cylinder" size="0.032 0.075" pos="1.800 1.450 0.835" rgba="0.22 0.60 0.32 1"/>
-  <geom name="pr002" type="cylinder" size="0.015 0.013" pos="1.800 1.450 0.923" rgba="0.15 0.42 0.22 1"/>
-  <geom name="pr003" type="cylinder" size="0.032 0.075" pos="1.800 1.590 0.835" rgba="0.22 0.60 0.32 1"/>
-  <geom name="pr004" type="cylinder" size="0.015 0.013" pos="1.800 1.590 0.923" rgba="0.15 0.42 0.22 1"/>
-  <geom name="pr005" type="cylinder" size="0.032 0.075" pos="1.800 1.730 0.835" rgba="0.22 0.60 0.32 1"/>
-  <geom name="pr006" type="cylinder" size="0.015 0.013" pos="1.800 1.730 0.923" rgba="0.15 0.42 0.22 1"/>
-  <geom name="pr007" type="cylinder" size="0.032 0.075" pos="1.800 1.870 0.835" rgba="0.22 0.60 0.32 1"/>
-  <geom name="pr008" type="cylinder" size="0.015 0.013" pos="1.800 1.870 0.923" rgba="0.15 0.42 0.22 1"/>
-  <geom name="pr009" type="cylinder" size="0.032 0.075" pos="1.800 2.250 0.835" rgba="0.25 0.45 0.80 1"/>
-  <geom name="pr010" type="cylinder" size="0.015 0.013" pos="1.800 2.250 0.923" rgba="0.16 0.30 0.58 1"/>
-  <geom name="pr011" type="cylinder" size="0.032 0.075" pos="1.800 2.390 0.835" rgba="0.25 0.45 0.80 1"/>
-  <geom name="pr012" type="cylinder" size="0.015 0.013" pos="1.800 2.390 0.923" rgba="0.16 0.30 0.58 1"/>
-  <geom name="pr013" type="cylinder" size="0.032 0.075" pos="1.800 2.530 0.835" rgba="0.25 0.45 0.80 1"/>
-  <geom name="pr014" type="cylinder" size="0.015 0.013" pos="1.800 2.530 0.923" rgba="0.16 0.30 0.58 1"/>
-  <geom name="pr015" type="cylinder" size="0.032 0.075" pos="1.800 2.670 0.835" rgba="0.25 0.45 0.80 1"/>
-  <geom name="pr016" type="cylinder" size="0.015 0.013" pos="1.800 2.670 0.923" rgba="0.16 0.30 0.58 1"/>
-  <geom name="pr017" type="box" size="0.038 0.05 0.075" pos="1.800 3.150 0.835" rgba="0.95 0.58 0.18 1"/>
-  <geom name="pr018" type="cylinder" size="0.012 0.01" pos="1.800 3.150 0.920" rgba="0.95 0.95 0.95 1"/>
-  <geom name="pr019" type="box" size="0.038 0.05 0.075" pos="1.800 3.290 0.835" rgba="0.95 0.58 0.18 1"/>
-  <geom name="pr020" type="cylinder" size="0.012 0.01" pos="1.800 3.290 0.920" rgba="0.95 0.95 0.95 1"/>
-  <geom name="pr021" type="box" size="0.038 0.05 0.075" pos="1.800 3.430 0.835" rgba="0.95 0.58 0.18 1"/>
-  <geom name="pr022" type="cylinder" size="0.012 0.01" pos="1.800 3.430 0.920" rgba="0.95 0.95 0.95 1"/>
-  <geom name="pr023" type="box" size="0.07 0.048 0.02" pos="1.800 4.200 0.780" rgba="0.92 0.55 0.65 1"/>
-  <geom name="pr024" type="box" size="0.07 0.048 0.02" pos="1.800 4.200 0.820" rgba="0.98 0.92 0.80 1"/>
-  <geom name="pr025" type="box" size="0.07 0.048 0.02" pos="1.800 4.550 0.780" rgba="0.50 0.75 0.45 1"/>
-  <geom name="pr026" type="box" size="0.07 0.048 0.02" pos="1.800 4.550 0.820" rgba="0.98 0.92 0.80 1"/>
-  <geom name="pr027" type="box" size="0.07 0.048 0.02" pos="1.800 4.900 0.780" rgba="0.62 0.48 0.80 1"/>
-  <geom name="pr028" type="box" size="0.07 0.048 0.02" pos="1.800 4.900 0.820" rgba="0.98 0.92 0.80 1"/>
-  <geom name="pr029" type="box" size="0.05 0.028 0.055" pos="1.800 5.300 0.815" rgba="0.42 0.26 0.16 1"/>
-  <geom name="pr030" type="box" size="0.05 0.028 0.055" pos="1.800 5.440 0.815" rgba="0.42 0.26 0.16 1"/>
-  <!-- 右棚: 日用品コーナー -->
-  <geom name="pr031" type="box" size="0.042 0.05 0.085" pos="-1.800 1.500 0.845" rgba="0.94 0.94 0.96 1"/>
-  <geom name="pr032" type="cylinder" size="0.018 0.016" pos="-1.800 1.500 0.946" rgba="0.25 0.50 0.85 1"/>
-  <geom name="pr033" type="box" size="0.042 0.05 0.085" pos="-1.800 1.680 0.845" rgba="0.94 0.94 0.96 1"/>
-  <geom name="pr034" type="cylinder" size="0.018 0.016" pos="-1.800 1.680 0.946" rgba="0.30 0.65 0.35 1"/>
-  <geom name="pr035" type="box" size="0.042 0.05 0.085" pos="-1.800 1.860 0.845" rgba="0.94 0.94 0.96 1"/>
-  <geom name="pr036" type="cylinder" size="0.018 0.016" pos="-1.800 1.860 0.946" rgba="0.95 0.60 0.20 1"/>
-  <geom name="pr037" type="box" size="0.042 0.05 0.085" pos="-1.800 2.400 0.845" rgba="0.72 0.85 0.95 1"/>
-  <geom name="pr038" type="cylinder" size="0.018 0.016" pos="-1.800 2.400 0.946" rgba="0.94 0.94 0.96 1"/>
-  <geom name="pr039" type="box" size="0.042 0.05 0.085" pos="-1.800 2.580 0.845" rgba="0.72 0.85 0.95 1"/>
-  <geom name="pr040" type="cylinder" size="0.018 0.016" pos="-1.800 2.580 0.946" rgba="0.94 0.94 0.96 1"/>
-  <geom name="pr041" type="box" size="0.085 0.07 0.018" pos="-1.800 3.400 0.778" rgba="0.95 0.70 0.76 1"/>
-  <geom name="pr042" type="box" size="0.085 0.07 0.018" pos="-1.800 3.400 0.814" rgba="0.92 0.60 0.68 1"/>
-  <geom name="pr043" type="box" size="0.085 0.07 0.018" pos="-1.800 3.400 0.850" rgba="0.97 0.80 0.84 1"/>
-  <geom name="pr044" type="box" size="0.085 0.07 0.018" pos="-1.800 3.780 0.778" rgba="0.70 0.82 0.94 1"/>
-  <geom name="pr045" type="box" size="0.085 0.07 0.018" pos="-1.800 3.780 0.814" rgba="0.60 0.75 0.90 1"/>
-  <geom name="pr046" type="box" size="0.085 0.07 0.018" pos="-1.800 3.780 0.850" rgba="0.80 0.88 0.96 1"/>
-  <geom name="pr047" type="box" size="0.08 0.055 0.03" pos="-1.800 4.500 0.790" rgba="0.96 0.96 0.94 1"/>
-  <geom name="pr048" type="box" size="0.08 0.055 0.03" pos="-1.800 4.680 0.790" rgba="0.96 0.96 0.94 1"/>
-  <geom name="pr049" type="box" size="0.09 0.09 0.05" pos="-1.800 5.150 0.810" rgba="0.70 0.54 0.36 1"/>
-  <geom name="pr050" type="box" size="0.095 0.095 0.008" pos="-1.800 5.150 0.868" rgba="0.52 0.38 0.25 1"/>
-  <geom name="pr051" type="box" size="0.09 0.09 0.05" pos="-1.800 5.450 0.810" rgba="0.70 0.54 0.36 1"/>
-  <geom name="pr052" type="box" size="0.095 0.095 0.008" pos="-1.800 5.450 0.868" rgba="0.52 0.38 0.25 1"/>
-  <!-- 左奥棚: ギフトコーナー -->
-  <geom name="pr053" type="box" size="0.07 0.07 0.07" pos="1.800 6.700 0.830" rgba="0.82 0.24 0.28 1"/>
-  <geom name="pr054" type="box" size="0.074 0.013 0.006" pos="1.800 6.700 0.906" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr055" type="box" size="0.013 0.074 0.006" pos="1.800 6.700 0.906" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr056" type="sphere" size="0.016" pos="1.800 6.700 0.922" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr057" type="box" size="0.07 0.07 0.07" pos="1.800 7.500 0.830" rgba="0.28 0.44 0.82 1"/>
-  <geom name="pr058" type="box" size="0.074 0.013 0.006" pos="1.800 7.500 0.906" rgba="0.95 0.85 0.30 1"/>
-  <geom name="pr059" type="box" size="0.013 0.074 0.006" pos="1.800 7.500 0.906" rgba="0.95 0.85 0.30 1"/>
-  <geom name="pr060" type="sphere" size="0.016" pos="1.800 7.500 0.922" rgba="0.95 0.85 0.30 1"/>
-  <geom name="pr061" type="box" size="0.07 0.07 0.07" pos="1.800 8.300 0.830" rgba="0.84 0.68 0.28 1"/>
-  <geom name="pr062" type="box" size="0.074 0.013 0.006" pos="1.800 8.300 0.906" rgba="0.82 0.24 0.28 1"/>
-  <geom name="pr063" type="box" size="0.013 0.074 0.006" pos="1.800 8.300 0.906" rgba="0.82 0.24 0.28 1"/>
-  <geom name="pr064" type="sphere" size="0.016" pos="1.800 8.300 0.922" rgba="0.82 0.24 0.28 1"/>
-  <!-- 右奥棚: 掃除用品 -->
-  <geom name="pr065" type="cylinder" size="0.065 0.07" pos="-1.800 6.800 0.830" rgba="0.55 0.65 0.75 1"/>
-  <geom name="pr066" type="cylinder" size="0.068 0.007" pos="-1.800 6.800 0.907" rgba="0.40 0.48 0.58 1"/>
-  <geom name="pr067" type="cylinder" size="0.026 0.05" pos="-1.800 7.500 0.810" rgba="0.38 0.72 0.50 1"/>
-  <geom name="pr068" type="box" size="0.013 0.018 0.022" pos="-1.800 7.500 0.882" rgba="0.38 0.72 0.50 1"/>
-  <geom name="pr069" type="box" size="0.026 0.012 0.009" pos="-1.780 7.500 0.885" rgba="0.25 0.25 0.28 1"/>
-  <geom name="pr070" type="cylinder" size="0.026 0.05" pos="-1.800 7.750 0.810" rgba="0.88 0.55 0.72 1"/>
-  <geom name="pr071" type="box" size="0.013 0.018 0.022" pos="-1.800 7.750 0.882" rgba="0.88 0.55 0.72 1"/>
-  <geom name="pr072" type="box" size="0.026 0.012 0.009" pos="-1.780 7.750 0.885" rgba="0.25 0.25 0.28 1"/>
-  <geom name="pr073" type="box" size="0.07 0.06 0.012" pos="-1.800 8.350 0.772" rgba="0.95 0.90 0.55 1"/>
-  <geom name="pr074" type="box" size="0.07 0.06 0.012" pos="-1.800 8.350 0.796" rgba="0.60 0.78 0.92 1"/>
-  <geom name="pr075" type="box" size="0.07 0.06 0.012" pos="-1.800 8.350 0.820" rgba="0.95 0.95 0.95 1"/>
-  <!-- 入口右棚: 季節のおすすめ -->
-  <geom name="pr076" type="box" size="0.085 0.085 0.04" pos="-1.800 -0.450 0.800" rgba="0.66 0.50 0.33 1"/>
-  <geom name="pr077" type="sphere" size="0.032" pos="-1.770 -0.420 0.864" rgba="0.96 0.62 0.18 1"/>
-  <geom name="pr078" type="sphere" size="0.032" pos="-1.835 -0.430 0.864" rgba="0.96 0.62 0.18 1"/>
-  <geom name="pr079" type="sphere" size="0.032" pos="-1.800 -0.485 0.864" rgba="0.96 0.62 0.18 1"/>
-  <geom name="pr080" type="box" size="0.055 0.055 0.055" pos="-1.800 0.150 0.815" rgba="0.85 0.30 0.32 1"/>
-  <geom name="pr081" type="box" size="0.059 0.013 0.006" pos="-1.800 0.150 0.876" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr082" type="box" size="0.013 0.059 0.006" pos="-1.800 0.150 0.876" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr083" type="sphere" size="0.016" pos="-1.800 0.150 0.892" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr084" type="cylinder" size="0.035 0.03" pos="-1.800 0.550 0.790" rgba="0.72 0.44 0.30 1"/>
-  <geom name="pr085" type="sphere" size="0.05" pos="-1.800 0.550 0.858" rgba="0.32 0.62 0.33 1"/>
-  <!-- パーティション棚: セールコーナー -->
-  <geom name="pr086" type="box" size="0.05 0.05 0.045" pos="1.420 1.250 0.805" rgba="0.88 0.28 0.28 1"/>
-  <geom name="pr087" type="box" size="0.05 0.05 0.045" pos="1.580 1.250 0.805" rgba="0.88 0.28 0.28 1"/>
-  <geom name="pr088" type="box" size="0.05 0.05 0.045" pos="1.500 1.250 0.895" rgba="0.95 0.80 0.30 1"/>
-  <geom name="pr089" type="box" size="0.11 0.007 0.15" pos="1.150 0.526 0.142" euler="0.32 0 0" rgba="0.88 0.20 0.20 1"/>
-  <geom name="pr090" type="box" size="0.11 0.007 0.15" pos="1.150 0.574 0.142" euler="-0.32 0 0" rgba="0.88 0.20 0.20 1"/>
-  <geom name="pr091" type="box" size="0.075 0.05 0.012" pos="1.150 0.550 0.261" rgba="0.96 0.96 0.96 1"/>
-  <!-- 商談テーブル: 花瓶・コーヒーカップ・パンフレット -->
-  <geom name="pr092" type="cylinder" size="0.03 0.05" pos="-0.950 7.850 0.810" rgba="0.30 0.48 0.42 1"/>
-  <geom name="pr093" type="cylinder" size="0.018 0.012" pos="-0.950 7.850 0.872" rgba="0.26 0.42 0.37 1"/>
-  <geom name="pr094" type="cylinder" size="0.004 0.035" pos="-0.950 7.850 0.919" rgba="0.30 0.55 0.28 1"/>
-  <geom name="pr095" type="sphere" size="0.02" pos="-0.950 7.850 0.966" rgba="0.92 0.35 0.40 1"/>
-  <geom name="pr096" type="sphere" size="0.02" pos="-0.926 7.850 0.954" rgba="0.96 0.96 0.96 1"/>
-  <geom name="pr097" type="sphere" size="0.02" pos="-0.974 7.850 0.954" rgba="0.96 0.82 0.30 1"/>
-  <geom name="pr098" type="sphere" size="0.02" pos="-0.950 7.874 0.954" rgba="0.94 0.62 0.72 1"/>
-  <geom name="pr099" type="sphere" size="0.02" pos="-0.950 7.826 0.954" rgba="0.90 0.45 0.30 1"/>
-  <geom name="pr100" type="sphere" size="0.014" pos="-0.930 7.830 0.932" rgba="0.30 0.55 0.28 1"/>
-  <geom name="pr101" type="sphere" size="0.014" pos="-0.970 7.870 0.932" rgba="0.30 0.55 0.28 1"/>
-  <geom name="pr102" type="cylinder" size="0.042 0.005" pos="-0.320 7.620 0.765" rgba="0.95 0.95 0.92 1"/>
-  <geom name="pr103" type="cylinder" size="0.026 0.026" pos="-0.320 7.620 0.796" rgba="0.95 0.95 0.92 1"/>
-  <geom name="pr104" type="cylinder" size="0.02 0.002" pos="-0.320 7.620 0.822" rgba="0.36 0.24 0.16 1"/>
-  <geom name="pr105" type="cylinder" size="0.042 0.005" pos="-0.180 7.940 0.765" rgba="0.95 0.95 0.92 1"/>
-  <geom name="pr106" type="cylinder" size="0.026 0.026" pos="-0.180 7.940 0.796" rgba="0.95 0.95 0.92 1"/>
-  <geom name="pr107" type="cylinder" size="0.02 0.002" pos="-0.180 7.940 0.822" rgba="0.36 0.24 0.16 1"/>
-  <geom name="pr108" type="box" size="0.06 0.006 0.08" pos="-1.220 7.980 0.837" euler="-0.28 0 0" rgba="0.30 0.32 0.36 1"/>
-  <geom name="pr109" type="box" size="0.056 0.006 0.065" pos="-1.220 7.955 0.822" euler="-0.28 0 0" rgba="0.30 0.50 0.85 1"/>
-  <geom name="pr110" type="box" size="0.052 0.006 0.055" pos="-1.220 7.935 0.813" euler="-0.28 0 0" rgba="0.95 0.60 0.22 1"/>
-  <!-- レジ: 呼び鈴・トレー -->
-  <geom name="pr111" type="cylinder" size="0.03 0.005" pos="0.650 7.950 0.765" rgba="0.28 0.28 0.30 1"/>
-  <geom name="pr112" type="sphere" size="0.025" pos="0.650 7.950 0.786" rgba="0.88 0.72 0.28 1"/>
-  <geom name="pr113" type="cylinder" size="0.005 0.005" pos="0.650 7.950 0.812" rgba="0.30 0.30 0.32 1"/>
-  <geom name="pr114" type="box" size="0.06 0.045 0.008" pos="0.650 7.600 0.768" rgba="0.55 0.55 0.58 1"/>
-  <geom name="pr115" type="box" size="0.05 0.035 0.004" pos="0.650 7.600 0.780" rgba="0.40 0.40 0.44 1"/>
-  <!-- 観葉植物 -->
-  <geom name="pr116" type="cylinder" size="0.08 0.08" pos="1.720 -0.720 0.080" rgba="0.55 0.40 0.30 1"/>
-  <geom name="pr117" type="cylinder" size="0.075 0.006" pos="1.720 -0.720 0.166" rgba="0.28 0.20 0.14 1"/>
-  <geom name="pr118" type="cylinder" size="0.018 0.09" pos="1.720 -0.720 0.262" rgba="0.45 0.33 0.22 1"/>
-  <geom name="pr119" type="sphere" size="0.105" pos="1.720 -0.720 0.440" rgba="0.28 0.58 0.30 1"/>
-  <geom name="pr120" type="sphere" size="0.085" pos="1.775 -0.710 0.380" rgba="0.32 0.62 0.33 1"/>
-  <geom name="pr121" type="sphere" size="0.085" pos="1.670 -0.760 0.400" rgba="0.25 0.54 0.28 1"/>
-  <geom name="pr122" type="cylinder" size="0.08 0.08" pos="-1.650 8.620 0.080" rgba="0.55 0.40 0.30 1"/>
-  <geom name="pr123" type="cylinder" size="0.075 0.006" pos="-1.650 8.620 0.166" rgba="0.28 0.20 0.14 1"/>
-  <geom name="pr124" type="cylinder" size="0.018 0.09" pos="-1.650 8.620 0.262" rgba="0.45 0.33 0.22 1"/>
-  <geom name="pr125" type="sphere" size="0.105" pos="-1.650 8.620 0.440" rgba="0.28 0.58 0.30 1"/>
-  <geom name="pr126" type="sphere" size="0.085" pos="-1.595 8.630 0.380" rgba="0.32 0.62 0.33 1"/>
-  <geom name="pr127" type="sphere" size="0.085" pos="-1.700 8.580 0.400" rgba="0.25 0.54 0.28 1"/>
+  <!-- 商品棚(左): 緑のドリンクボトル・オレンジジュース・お菓子 -->
+  <geom name="pr001" type="cylinder" size="0.032 0.075" pos="1.800 2.600 0.835" rgba="0.22 0.60 0.32 1"/>
+  <geom name="pr002" type="cylinder" size="0.015 0.013" pos="1.800 2.600 0.923" rgba="0.15 0.42 0.22 1"/>
+  <geom name="pr003" type="cylinder" size="0.032 0.075" pos="1.800 2.750 0.835" rgba="0.22 0.60 0.32 1"/>
+  <geom name="pr004" type="cylinder" size="0.015 0.013" pos="1.800 2.750 0.923" rgba="0.15 0.42 0.22 1"/>
+  <geom name="pr005" type="cylinder" size="0.032 0.075" pos="1.800 2.900 0.835" rgba="0.22 0.60 0.32 1"/>
+  <geom name="pr006" type="cylinder" size="0.015 0.013" pos="1.800 2.900 0.923" rgba="0.15 0.42 0.22 1"/>
+  <geom name="pr007" type="box" size="0.038 0.05 0.075" pos="1.800 3.350 0.835" rgba="0.95 0.58 0.18 1"/>
+  <geom name="pr008" type="cylinder" size="0.012 0.01" pos="1.800 3.350 0.920" rgba="0.95 0.95 0.95 1"/>
+  <geom name="pr009" type="box" size="0.038 0.05 0.075" pos="1.800 3.500 0.835" rgba="0.95 0.58 0.18 1"/>
+  <geom name="pr010" type="cylinder" size="0.012 0.01" pos="1.800 3.500 0.920" rgba="0.95 0.95 0.95 1"/>
+  <geom name="pr011" type="box" size="0.07 0.048 0.02" pos="1.800 3.950 0.780" rgba="0.92 0.55 0.65 1"/>
+  <geom name="pr012" type="box" size="0.07 0.048 0.02" pos="1.800 3.950 0.820" rgba="0.98 0.92 0.80 1"/>
+  <!-- 商品棚(右): 洗剤ボトル・タオル -->
+  <geom name="pr013" type="box" size="0.042 0.05 0.085" pos="-1.800 3.300 0.845" rgba="0.94 0.94 0.96 1"/>
+  <geom name="pr014" type="cylinder" size="0.018 0.016" pos="-1.800 3.300 0.946" rgba="0.25 0.50 0.85 1"/>
+  <geom name="pr015" type="box" size="0.042 0.05 0.085" pos="-1.800 3.480 0.845" rgba="0.94 0.94 0.96 1"/>
+  <geom name="pr016" type="cylinder" size="0.018 0.016" pos="-1.800 3.480 0.946" rgba="0.30 0.65 0.35 1"/>
+  <geom name="pr017" type="box" size="0.085 0.07 0.018" pos="-1.800 3.900 0.778" rgba="0.95 0.70 0.76 1"/>
+  <geom name="pr018" type="box" size="0.085 0.07 0.018" pos="-1.800 3.900 0.814" rgba="0.92 0.60 0.68 1"/>
+  <geom name="pr019" type="box" size="0.085 0.07 0.018" pos="-1.800 3.900 0.850" rgba="0.97 0.80 0.84 1"/>
+  <!-- 商談テーブル: 花瓶・コーヒーカップ -->
+  <geom name="pr020" type="cylinder" size="0.03 0.05" pos="-0.800 7.850 0.810" rgba="0.30 0.48 0.42 1"/>
+  <geom name="pr021" type="cylinder" size="0.004 0.035" pos="-0.800 7.850 0.895" rgba="0.30 0.55 0.28 1"/>
+  <geom name="pr022" type="sphere" size="0.02" pos="-0.800 7.850 0.966" rgba="0.92 0.35 0.40 1"/>
+  <geom name="pr023" type="sphere" size="0.02" pos="-0.776 7.850 0.954" rgba="0.96 0.96 0.96 1"/>
+  <geom name="pr024" type="sphere" size="0.02" pos="-0.824 7.850 0.954" rgba="0.96 0.82 0.30 1"/>
+  <geom name="pr025" type="sphere" size="0.02" pos="-0.800 7.874 0.954" rgba="0.94 0.62 0.72 1"/>
+  <geom name="pr026" type="cylinder" size="0.042 0.005" pos="-0.320 7.620 0.765" rgba="0.95 0.95 0.92 1"/>
+  <geom name="pr027" type="cylinder" size="0.026 0.026" pos="-0.320 7.620 0.796" rgba="0.95 0.95 0.92 1"/>
+  <geom name="pr028" type="cylinder" size="0.02 0.002" pos="-0.320 7.620 0.822" rgba="0.36 0.24 0.16 1"/>
+  <geom name="pr029" type="cylinder" size="0.042 0.005" pos="-0.180 7.940 0.765" rgba="0.95 0.95 0.92 1"/>
+  <geom name="pr030" type="cylinder" size="0.026 0.026" pos="-0.180 7.940 0.796" rgba="0.95 0.95 0.92 1"/>
+  <geom name="pr031" type="cylinder" size="0.02 0.002" pos="-0.180 7.940 0.822" rgba="0.36 0.24 0.16 1"/>
+  <!-- レジ: 金色の呼び鈴 -->
+  <geom name="pr032" type="cylinder" size="0.03 0.005" pos="0.650 7.950 0.765" rgba="0.28 0.28 0.30 1"/>
+  <geom name="pr033" type="sphere" size="0.025" pos="0.650 7.950 0.786" rgba="0.88 0.72 0.28 1"/>
+  <geom name="pr034" type="cylinder" size="0.005 0.005" pos="0.650 7.950 0.812" rgba="0.30 0.30 0.32 1"/>
 </mujocoinclude>
