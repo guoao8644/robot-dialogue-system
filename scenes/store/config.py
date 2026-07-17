@@ -5,7 +5,7 @@
   scenes/<名前>/config.py  — このファイル（GRID_CELLS / LOCATIONS / WALK_BOUNDS）
   prompts/<名前>.txt       — シーン固有プロンプト（人格・環境・ツアー手順）★編集はここ
 
-使用するシーンは .env の SCENE=<フォルダ名> で切り替える。
+使用するシーンは settings.txt の SCENE=<フォルダ名> で切り替える。
 """
 
 # ── ナビゲーショングリッド ──

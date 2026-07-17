@@ -99,7 +99,7 @@ class RealtimeDialogue:
                  allow_barge_in=False):
         self.controller = controller
         self.system_prompt = system_prompt
-        # .env では MODEL= / VOICE= の短い名前で設定できる
+        # settings.txt では MODEL= / VOICE= の短い名前で設定できる
         self.model = (model or os.environ.get("MODEL")
                       or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"))
         self.voice = (voice or os.environ.get("VOICE")

@@ -11,7 +11,7 @@
 
 シーン:
   scenes/<シーン名>/ に scene.xml と config.py（位置プリセット・グリッド）を置き、
-  .env の SCENE=<シーン名> で切り替える。プロンプトはトップレベルの prompt.txt。
+  settings.txt の SCENE=<シーン名> で切り替える。プロンプトはトップレベルの prompt.txt。
   モーション（motions/）とロボットモデル（scenes/g1/）は全シーン共通。
 
 ウィンドウ内の操作:
@@ -40,11 +40,11 @@ MOTION_DIR = os.path.join(BASE_DIR, "motions")
 SIM_FPS = 50.0
 
 
-def load_env_file(path=os.path.join(BASE_DIR, ".env")):
-    """プロジェクト直下の .env を読み込む（既存の環境変数が優先）。
+def load_env_file(path=os.path.join(BASE_DIR, "settings.txt")):
+    """プロジェクト直下の settings.txt を読み込む（既存の環境変数が優先）。
 
-    形式: KEY=VALUE（# 始まりはコメント）。.env は .gitignore 済みなので
-    API キーを安全に置ける。python-dotenv を使わない最小実装。
+    形式: KEY=VALUE（# 始まりはコメント）。settings.txt は .gitignore 済み
+    なので API キーを安全に置ける。
     """
     if not os.path.exists(path):
         return
@@ -320,7 +320,7 @@ class ViewControl:
 def main():
     p = argparse.ArgumentParser(description="G1 robot dialogue system")
     p.add_argument("--text", action="store_true", help="テキストコマンドモード（API キー/マイク不要）")
-    p.add_argument("--scene", default=None, help="シーン名（デフォルト: .env の SCENE または store）")
+    p.add_argument("--scene", default=None, help="シーン名（デフォルト: settings.txt の SCENE または store）")
     p.add_argument("--model", default=None, help="Realtime モデル名（デフォルト: gpt-realtime）")
     p.add_argument("--voice", default=None, help="音声ボイス（デフォルト: marin。cedar/alloy/shimmer など）")
     p.add_argument("--mic-device", default=None, help="マイクのデバイス番号または名前の一部")
@@ -361,7 +361,7 @@ def main():
     else:
         if not os.environ.get("OPENAI_API_KEY"):
             print("⚠️  OPENAI_API_KEY が設定されていません。")
-            print("   cp .env.example .env で .env を作り、API キーを記入してください")
+            print("   settings.example.txt を settings.txt という名前でコピーし、API キーを記入してください")
             print("   API キーなしで試す場合はテキストモード: --text")
             sys.exit(1)
         from dialogue.prompts import build_system_prompt

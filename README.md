@@ -25,17 +25,17 @@ python -m venv .venv
 .venv\Scripts\activate             # macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-copy .env.example .env             # macOS: cp .env.example .env
+copy settings.example.txt settings.txt    # macOS: cp settings.example.txt settings.txt
 ```
 
-`.env` を開いて自分の OpenAI API キーを記入します：
+`settings.txt` を開いて自分の OpenAI API キーを記入します：
 
 ```
 OPENAI_API_KEY=sk-xxxxxxxx
 VOICE=marin
 ```
 
-> `.env` は git に上がらないので、キーを書いても安全です。
+> `settings.txt` は git に上がらないので、キーを書いても安全です。
 
 ## 2. 実行
 
@@ -90,7 +90,7 @@ robot-dialogue-system/
 ```
 
 新しいシーンを作るには：`scenes/store/` をコピーして編集し、`prompt.txt` を
-新しい内容に書き換えて `.env` に `SCENE=<シーン名>` と書きます。
+新しい内容に書き換えて `settings.txt` に `SCENE=<シーン名>` と書きます。
 
 ## 4. うまく動かないとき
 
