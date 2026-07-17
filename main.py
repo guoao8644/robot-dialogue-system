@@ -181,7 +181,7 @@ class UserModelControl:
     """
 
     STEP = 0.15                    # 1 キー押下あたりの移動量 (m)
-    TURN = math.radians(15)        # 1 キー押下あたりの旋回量
+    TURN = math.radians(45)        # 1 キー押下あたりの旋回量
     KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP = 262, 263, 264, 265  # GLFW
 
     def __init__(self, model, data, bounds=((-1.8, 1.8), (-0.85, 8.5))):
