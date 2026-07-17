@@ -20,7 +20,7 @@ def build_system_prompt(locations):
 
     motion_lines = "\n".join(f"- {name}: {desc}" for name, desc in MOTIONS.items())
     location_lines = "\n".join(
-        f"- {name}: グリッド座標 {loc[\'cell\']}、{loc[\'desc\']}"
+        f"- {name}: グリッド座標 {loc['cell']}、{loc['desc']}"
         for name, loc in locations.items()
     )
     return text.replace("{motions}", motion_lines).replace("{locations}", location_lines)

@@ -34,13 +34,13 @@ VOICE=marin
 
 ## 2. 実行
 
-**`run_windows.bat` をダブルクリック**（macOS: `run_mac.sh`）で起動します。
-
-ターミナルから起動する場合：
-
 ```bash
-python main.py         # Windows（macOS は mjpython main.py。普通の python では窓が開きません）
+run_windows.bat        # Windows（ダブルクリックでも OK）
+./run_mac.sh           # macOS
 ```
+
+> スクリプトは .venv の Python を自動で使います
+> （手動起動は `python main.py`、macOS のみ `mjpython main.py`）。
 
 ウィンドウが開いて `🎤 話しかけてください` と出たら、マイクに話すだけ：
 
