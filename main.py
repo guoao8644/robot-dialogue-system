@@ -184,16 +184,52 @@ class UserModelControl:
     TURN = math.radians(15)        # 1 キー押下あたりの旋回量
     KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP = 262, 263, 264, 265  # GLFW
 
+    BODY_R = 0.22                  # 人間モデルの半径（家具との最小距離）
+
     def __init__(self, model, data, bounds=((-1.8, 1.8), (-0.85, 8.5))):
         bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "user")
         self.mid = int(model.body_mocapid[bid]) if bid >= 0 else -1
         self.data = data
         self.bounds = bounds
+        self.obstacles = self._collect_obstacles(model)
         if self.mid >= 0:
             q = data.mocap_quat[self.mid]
             self.yaw = 2.0 * math.atan2(q[3], q[0])   # シーン XML の初期向きを引き継ぐ
         else:
             self.yaw = 0.0
+
+    @staticmethod
+    def _collect_obstacles(model):
+        """シーンの静的な家具・壁の footprint (cx, cy, hx, hy) を自動収集する。
+
+        worldbody 直下の衝突可能な box / cylinder のうち、人の胴体の高さに
+        かかるものだけを対象にする（棚・テーブル・レジ・パーティション等）。
+        これで人間モデルが家具をすり抜けなくなる。"""
+        obs = []
+        for g in range(model.ngeom):
+            if model.geom_bodyid[g] != 0:          # ロボット等の可動ボディは除外
+                continue
+            if model.geom_contype[g] == 0:         # 装飾・マーカー（衝突なし）は除外
+                continue
+            gtype = model.geom_type[g]
+            x, y, z = model.geom_pos[g]
+            if gtype == mujoco.mjtGeom.mjGEOM_BOX:
+                hx, hy, hz = model.geom_size[g]
+            elif gtype == mujoco.mjtGeom.mjGEOM_CYLINDER:
+                hx = hy = model.geom_size[g][0]
+                hz = model.geom_size[g][1]
+            else:                                   # 床 plane など
+                continue
+            top, bottom = z + hz, z - hz
+            if top < 0.25 or bottom > 1.2:          # 胴体の高さにかからない物は無視
+                continue
+            obs.append((float(x), float(y), float(hx), float(hy)))
+        return obs
+
+    def _blocked(self, x, y):
+        r = self.BODY_R
+        return any(abs(x - cx) < hx + r and abs(y - cy) < hy + r
+                   for cx, cy, hx, hy in self.obstacles)
 
     def key_callback(self, keycode):
         if self.mid < 0:
@@ -213,8 +249,11 @@ class UserModelControl:
     def _move(self, step):
         (x0, x1), (y0, y1) = self.bounds
         p = self.data.mocap_pos[self.mid]
-        p[0] = min(x1, max(x0, p[0] + step * math.cos(self.yaw)))
-        p[1] = min(y1, max(y0, p[1] + step * math.sin(self.yaw)))
+        nx = min(x1, max(x0, p[0] + step * math.cos(self.yaw)))
+        ny = min(y1, max(y0, p[1] + step * math.sin(self.yaw)))
+        if self._blocked(nx, ny):                  # 家具の中には入らない
+            return
+        p[0], p[1] = nx, ny
 
     def _turn(self, dyaw):
         self.yaw += dyaw
