@@ -10,8 +10,8 @@
   --text      テキストコマンドモード（API キー不要。デモ・デバッグ用）
 
 シーン:
-  scenes/<シーン名>/ に scene.xml と config.py（位置プリセット・グリッド・
-  シーン固有プロンプト）を置き、.env の SCENE=<シーン名> で切り替える。
+  scenes/<シーン名>/ に scene.xml と config.py（位置プリセット・グリッド）を置き、
+  .env の SCENE=<シーン名> で切り替える。プロンプトはトップレベルの prompt.txt。
   モーション（motions/）とロボットモデル（scenes/g1/）は全シーン共通。
 
 ウィンドウ内の操作:
@@ -314,7 +314,7 @@ def main():
             print("   API キーなしで試す場合はテキストモード: --text")
             sys.exit(1)
         from dialogue.prompts import build_system_prompt
-        system_prompt = build_system_prompt(scene_name, scene_cfg.LOCATIONS)
+        system_prompt = build_system_prompt(scene_cfg.LOCATIONS)
         start_dialogue_thread(controller, system_prompt, args)
 
     user_ctl = UserModelControl(

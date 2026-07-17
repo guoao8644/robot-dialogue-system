@@ -67,7 +67,7 @@ run_windows.bat --text      # macOS: ./run_mac.sh --text
 
 | 変えたいもの | 編集するファイル |
 |------|------|
-| ロボットの性格・お店の設定・ツアー・会話ルール | **`prompts/store.txt`** ← まずここ！ |
+| ロボットの性格・お店の設定・ツアー・会話ルール | **`prompt.txt`** ← まずここ！ |
 | 使う動作の種類（39 種から選ぶ） | `robot_sim/presets.py` |
 | 移動できる場所 | `scenes/store/config.py` |
 | 店内の環境（棚・商品など） | `scenes/store/scene.xml` |
@@ -77,7 +77,7 @@ run_windows.bat --text      # macOS: ./run_mac.sh --text
 
 ```
 robot-dialogue-system/
-├── prompts/        ★ プロンプト（store.txt の 1 ファイル）
+├── prompt.txt      ★ ロボットの人格・ルール（まずここを編集）
 ├── main.py           エントリポイント
 ├── motions/          モーションデータ 39 種
 ├── scenes/           シーン（store）+ G1 ロボットモデル（g1）
@@ -85,8 +85,8 @@ robot-dialogue-system/
 └── dialogue/         GPT-Realtime クライアント
 ```
 
-新しいシーンを作るには：`scenes/store/` をコピーして編集し、
-`prompts/<シーン名>.txt` を作って `.env` に `SCENE=<シーン名>` と書きます。
+新しいシーンを作るには：`scenes/store/` をコピーして編集し、`prompt.txt` を
+新しい内容に書き換えて `.env` に `SCENE=<シーン名>` と書きます。
 
 ## 4. うまく動かないとき
 
