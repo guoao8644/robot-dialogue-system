@@ -10,7 +10,7 @@ MuJoCo 上の Unitree G1 ロボットと、GPT-Realtime で音声対話するプ
 **動作要件**
 
 - **Python 3.10 以上**（3.12 推奨・動作確認済み。`python --version` で確認）
-- macOS / Windows（GPU 不要）
+- macOS / Windows
 - マイクとヘッドホン
 - OpenAI API キー（Realtime API が使えるもの）
 
