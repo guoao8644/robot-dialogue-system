@@ -18,9 +18,9 @@ MuJoCo 上の Unitree G1 ロボットと、GPT-Realtime で音声対話するプ
 
 ## 1. インストール（3 ステップ）
 
-```bash
-cd robot-dialogue-system
+プロジェクトのフォルダでターミナルを開いて実行します：
 
+```bash
 python -m venv .venv
 .venv\Scripts\activate             # macOS: source .venv/bin/activate
 pip install -r requirements.txt
