@@ -63,8 +63,7 @@ mjpython main.py --text     # m wave / go register / w 3 / stop / q など
 
 | 変えたいもの | 編集するファイル |
 |------|------|
-| ロボットの性格・お店の設定・ツアー内容 | **`prompts/store.txt`** ← まずここ！ |
-| 話し方・動作・移動の共通ルール | `prompts/rules.txt` |
+| ロボットの性格・お店の設定・ツアー・会話ルール | **`prompts/store.txt`** ← まずここ！ |
 | 使う動作の種類（39 種から選ぶ） | `robot_sim/presets.py` |
 | 移動できる場所 | `scenes/store/config.py` |
 | 店内の環境（棚・商品など） | `scenes/store/scene.xml` |
@@ -74,7 +73,7 @@ mjpython main.py --text     # m wave / go register / w 3 / stop / q など
 
 ```
 robot-dialogue-system/
-├── prompts/        ★ プロンプト（store.txt / rules.txt）
+├── prompts/        ★ プロンプト（store.txt の 1 ファイル）
 ├── main.py           エントリポイント
 ├── motions/          モーションデータ 39 種
 ├── scenes/           シーン（store）+ G1 ロボットモデル（g1）
