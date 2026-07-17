@@ -280,16 +280,13 @@ class ViewControl:
         self.viewer = None
         self.idx = 0
         self.free_cam = free_cam
-        self.cams = [("フリー視点", -1)]
+        self.cams = [("フリー視点", -1, None)]
         for cid in range(model.ncam):
             name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_CAMERA, cid)
-            self.cams.append((self.LABELS.get(name, name), cid))
+            self.cams.append((self.LABELS.get(name, name), cid, name))
 
-    def key_callback(self, keycode):
-        if keycode != self.KEY_Z or self.viewer is None:
-            return False
-        self.idx = (self.idx + 1) % len(self.cams)
-        label, cid = self.cams[self.idx]
+    def _apply(self):
+        label, cid, _ = self.cams[self.idx]
         cam = self.viewer.cam
         if cid < 0:
             cam.type = mujoco.mjtCamera.mjCAMERA_FREE
@@ -302,6 +299,21 @@ class ViewControl:
             cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
             cam.fixedcamid = cid
         print(f"[view] {label}")
+
+    def start_at(self, name):
+        """起動時の視点をカメラ名で指定する（無ければフリー視点）。"""
+        self.idx = 0
+        for i, (_, _, nm) in enumerate(self.cams):
+            if nm == name:
+                self.idx = i
+                break
+        self._apply()
+
+    def key_callback(self, keycode):
+        if keycode != self.KEY_Z or self.viewer is None:
+            return False
+        self.idx = (self.idx + 1) % len(self.cams)
+        self._apply()
         return True
 
 
@@ -380,13 +392,8 @@ def main():
     dt = 1.0 / SIM_FPS
     with viewer_ctx as viewer:
         view_ctl.viewer = viewer
-        # 初期カメラ（シーン config の FREE_CAM で上書き可能）
-        lookat, dist, az, el = getattr(
-            scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25))
-        viewer.cam.lookat[:] = lookat
-        viewer.cam.distance = dist
-        viewer.cam.azimuth = az
-        viewer.cam.elevation = el
+        # 起動時はお客様視点（user_eye）。Z キーでフリー視点や他カメラに切り替え可能
+        view_ctl.start_at("user_eye")
         print("シミュレーションウィンドウを開きました（ドラッグで回転 / 右ドラッグで平行移動 / ホイールでズーム）")
         print("Z キー: 視点切り替え / 矢印キー: 人間モデルを操作（↑↓ = 前進/後退, ←→ = 旋回）")
         while viewer.is_running():

@@ -17,7 +17,7 @@ GRID_CELLS = {(x, y) for x in (-1, 0, 1) for y in range(7)} - {(1, 1)}
 # （0 = +x 方向 = 入口のお客様側、90 = +y 方向 = 店の奥側）。
 LOCATIONS = {
     "entrance": {
-        "cell": (0, 0), "yaw_deg": 0,
+        "cell": (-1, 0), "yaw_deg": 0,
         "desc": "入口／初期位置、お客様の方を向く",
     },
     "shelf": {
@@ -29,6 +29,10 @@ LOCATIONS = {
         "desc": "レジカウンターの前",
     },
 }
+
+# ── ロボットの初期位置 (x, y, yaw_deg) ──
+# お客様(1.5, 0)から 2.5m 離す（user_eye 視点で全身が見える距離）
+START = (-1.0, 0.0, 0)
 
 # ── 相対移動 (walk_command) の可動範囲 ──
 WALK_BOUNDS = ((-1.3, 1.3), (-0.6, 6.5))
