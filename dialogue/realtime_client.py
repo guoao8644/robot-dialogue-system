@@ -280,7 +280,47 @@ class RealtimeDialogue:
         except json.JSONDecodeError:
             args = {}
         result = self._run_tool(name, args)
-        moving = (name in ("move_to", "walk_command") and result.get("ok")
+
+        # move_to は 2 段階で応答する:
+        #   ① 即座に「移動開始」を返し、「こちらへどうぞ」の一言を促す
+        #   ② 到着したらシステムメッセージで合図し、紹介を話させる
+        # （プロンプト任せだと無言で歩き出すことがあるため、機構で保証する）
+        if name == "move_to" and result.get("ok"):
+            eta = result.get("eta_sec", 10)
+            start_result = {
+                "ok": True, "status": "moving", "eta_sec": eta,
+                "note": ("移動を開始しました。今すぐ『では、こちらへどうぞ。"
+                         "ついてきてください』のように一言だけ声をかけてください。"
+                         "到着したら合図しますので、それまで場所の紹介はしないでください。"),
+            }
+            await self._send({
+                "type": "conversation.item.create",
+                "item": {
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": json.dumps(start_result, ensure_ascii=False),
+                },
+            })
+            await self._send({"type": "response.create"})
+            await self._wait_for_arrival(eta)
+            arrived = self.controller.status()
+            await self._send({
+                "type": "conversation.item.create",
+                "item": {
+                    "type": "message",
+                    "role": "system",
+                    "content": [{
+                        "type": "input_text",
+                        "text": (f"（{args.get('location', '')} に到着しました。"
+                                 "この場所を 1〜2 文で紹介してください。）"),
+                    }],
+                },
+            })
+            await self._send({"type": "response.create"})
+            return
+
+        # walk_command（stop 以外）は完了までブロックして 1 回で結果を返す
+        moving = (name == "walk_command" and result.get("ok")
                   and args.get("direction") != "stop")
         if moving:
             await self._wait_for_arrival(result.get("eta_sec", 10))
