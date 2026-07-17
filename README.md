@@ -71,7 +71,7 @@ python main.py --text       # macOS: mjpython main.py --text
 
 | 変えたいもの | 編集するファイル |
 |------|------|
-| ロボットの性格・お店の設定・ツアー・会話ルール | **`prompt.txt`** ← まずここ！ |
+| ロボットの役割・お店の設定・ツアー・会話ルール | **`prompt.txt`** |
 | 使う動作の種類（39 種から選ぶ） | `robot_sim/presets.py` |
 | 移動できる場所 | `scenes/store/config.py` |
 | 店内の環境（棚・商品など） | `scenes/store/scene.xml` |
