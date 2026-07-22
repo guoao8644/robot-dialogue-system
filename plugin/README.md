@@ -38,6 +38,29 @@ python main.py --vr          # または settings.txt に VR=1（macOS: mjpython
 起動すると自動でサーバーを発見し、店舗の入口（お客様の位置）にスポーンします。
 PC と PICO は**同じ WiFi** に接続してください。
 
+### つながらないとき
+
+- **別サブネットのとき**（例: PC 192.168.11.x / PICO 192.168.127.x）: ブロードキャスト
+  発見が届かないので、PC の IP をヘッドセットに書き込む（再ビルド不要・1 回だけ）:
+
+  ```bash
+  adb shell "echo <PCのIP> > /sdcard/Android/data/com.demo.robotstorevr/files/server_ip.txt"
+  ```
+
+- **macOS のファイアウォール**: 初回の `mjpython main.py --vr` 起動時に
+  「着信接続を許可しますか？」のダイアログが出たら**許可**を選ぶ。
+  ダイアログを逃した場合はターミナルで（1 回だけ）:
+
+  ```bash
+  sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add \
+    "$(pwd)/.venv/lib/python3.12/site-packages/mujoco/MuJoCo_(mjpython).app"
+  sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp \
+    "$(pwd)/.venv/lib/python3.12/site-packages/mujoco/MuJoCo_(mjpython).app"
+  ```
+
+- ヘッドセット側のログ確認: `adb logcat -s Unity:I | grep StoreVrClient`
+  （`connected=True server=<PCのIP>` になれば接続完了）
+
 | PICO 操作 | |
 |------|------|
 | 左スティック | 移動 |

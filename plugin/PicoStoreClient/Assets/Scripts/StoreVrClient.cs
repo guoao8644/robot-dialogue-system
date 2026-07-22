@@ -107,6 +107,20 @@ public class StoreVrClient : MonoBehaviour
             g1Body = gb.transform; gb.SetActive(false);
         }
 
+        // サーバー IP の上書き（再ビルド不要）: persistentDataPath/server_ip.txt に
+        // IP を書くと unicast フォールバック先になる（別サブネットでも到達可能なら繋がる）。
+        //   adb shell "echo <PCのIP> > /sdcard/Android/data/com.demo.robotstorevr/files/server_ip.txt"
+        try
+        {
+            string cfg = System.IO.Path.Combine(Application.persistentDataPath, "server_ip.txt");
+            if (System.IO.File.Exists(cfg))
+            {
+                string ip = System.IO.File.ReadAllText(cfg).Trim();
+                if (ip.Length > 0) { fallbackServerIp = ip; Debug.Log("[StoreVrClient] server_ip.txt -> " + ip); }
+            }
+        }
+        catch (System.Exception e) { Debug.LogWarning("[StoreVrClient] server_ip.txt read failed: " + e.Message); }
+
         try { client = new StateClient(serverIp, serverPort, localPort, fallbackServerIp); }
         catch (System.Exception e) { Debug.LogError("[StoreVrClient] StateClient failed: " + e.Message); }
 

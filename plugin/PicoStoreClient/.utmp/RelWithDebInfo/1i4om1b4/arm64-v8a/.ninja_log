@@ -1,0 +1,12 @@
+# ninja log v5
+4	597	1784748110584304537	FramePacing/CMakeFiles/swappywrapper.dir/UnitySwappyWrapper.cpp.o	3b2b74dd1deb3ac
+598	786	1784748110764761943	/Users/aoguo/robot-dialogue-system/plugin/PicoStoreClient/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/1i4om1b4/obj/arm64-v8a/libswappywrapper.so	83c3c5e2883c4d99
+3	1061	1784748111043428842	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	f720e14e3b406475
+2	1072	1784748111048686439	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	5049cbb986ab6343
+1	1074	1784748111058901047	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	702552f5374df154
+3	1091	1784748111081618728	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	cb3580317a5ac5e8
+2	1098	1784748111088259161	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	c5f5c9fc0e863e11
+2	1218	1784748111206794496	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	4b29bfb8ae27d7e9
+0	1256	1784748111249746228	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	65a8526ef22ea243
+3	1321	1784748111320623320	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	7f52ebaf8f584e0e
+1322	1378	1784748111382769349	/Users/aoguo/robot-dialogue-system/plugin/PicoStoreClient/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/1i4om1b4/obj/arm64-v8a/libgame.so	4499a0f3831511e6
