@@ -138,9 +138,9 @@ public static class StoreClientSetup
                     pos = new Vector3(0f, -0.01f, 4f);
                     rot = Quaternion.identity;
                     break;
-                case "box":
+                case "box":   // mj half-sizes (hx,hy,hz) → Unity scale (2hx, 2hz, 2hy)（Y=高さ）
                     go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    go.transform.localScale = new Vector3(g.size[0] * 2f, g.size[1] * 2f, g.size[2] * 2f);
+                    go.transform.localScale = new Vector3(g.size[0] * 2f, g.size[2] * 2f, g.size[1] * 2f);
                     break;
                 case "cylinder":   // mj: 軸=ローカルZ, size=(r, hh) → Unity: 軸=ローカルY
                     go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -163,8 +163,28 @@ public static class StoreClientSetup
             var mat = new Material(Shader.Find("Standard"));
             Color c = (g.rgba != null && g.rgba.Length >= 3)
                 ? new Color(g.rgba[0], g.rgba[1], g.rgba[2], 1f) : Color.gray;
-            if (g.type == "plane") c = new Color(0.23f, 0.19f, 0.15f);
-            mat.color = c;
+            if (g.type == "plane")
+            {
+                // MuJoCo の groundplane と同じ市松模様（0.5m 格子・同系色）
+                mat.color = Color.white;
+                mat.mainTexture = GetCheckerTexture();
+                mat.mainTextureScale = new Vector2(40f, 40f);   // 40m 床に 0.5m 格子
+            }
+            else if (g.rgba != null && g.rgba.Length >= 4 && g.rgba[3] < 0.99f && !solid)
+            {
+                // 半透明ジオム（グリッドマーカー等）: MuJoCo と同じ見え方にする
+                mat.SetFloat("_Mode", 3f);   // Transparent
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.EnableKeyword("_ALPHABLEND_ON");
+                mat.renderQueue = 3000;
+                mat.color = new Color(g.rgba[0], g.rgba[1], g.rgba[2], g.rgba[3]);
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            else mat.color = c;
             mat.SetFloat("_Glossiness", 0.15f);
             mr.sharedMaterial = mat;
 
@@ -191,6 +211,62 @@ public static class StoreClientSetup
             built++;
         }
         Debug.Log($"[StoreClientSetup] environment: {built} geoms built.");
+    }
+
+    static Texture2D GetCheckerTexture()
+    {
+        const string texPath = "Assets/Models/floor_checker.asset";
+        var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+        if (existing != null) return existing;
+        var tex = new Texture2D(64, 64, TextureFormat.RGB24, true);
+        Color a1 = new Color(0.25f, 0.20f, 0.15f);   // mj groundplane rgb1
+        Color a2 = new Color(0.18f, 0.14f, 0.10f);   // mj groundplane rgb2
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+                tex.SetPixel(x, y, ((x / 32) + (y / 32)) % 2 == 0 ? a1 : a2);
+        tex.Apply();
+        tex.wrapMode = TextureWrapMode.Repeat;
+        tex.filterMode = FilterMode.Bilinear;
+        AssetDatabase.CreateAsset(tex, texPath);
+        return tex;
+    }
+
+    // ヘッドセットなしでシーンを検証するプレビュー（batch: StoreClientSetup.BatchPreviews）
+    [MenuItem("Tools/Store VR/4. Render Previews")]
+    public static void BatchPreviews()
+    {
+        EditorSceneManager.OpenScene(SCENE_PATH);
+        var modelsRoot = GameObject.Find("ModelsRoot");
+        Transform g1 = modelsRoot != null ? modelsRoot.transform.Find("G1") : null;
+        if (g1 != null) g1.gameObject.SetActive(true);   // bind ポーズのまま表示
+
+        var camGO = new GameObject("PreviewCam");
+        var cam = camGO.AddComponent<Camera>();
+        cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f;
+        var rt = new RenderTexture(1280, 720, 24);
+        cam.targetTexture = rt;
+
+        (string, Vector3, Vector3)[] shots = {
+            ("user_view",  new Vector3(1.8f, 1.15f, 0f),  new Vector3(0f, 1.0f, 0f)),
+            ("overview",   new Vector3(4.5f, 4.5f, -3f),  new Vector3(0f, 0.6f, 4f)),
+            ("shelf_view", new Vector3(0.2f, 1.3f, 3.0f), new Vector3(1.9f, 0.9f, 3.3f)),
+            ("register",   new Vector3(1.0f, 1.4f, 5.2f), new Vector3(0.6f, 0.8f, 7.8f)),
+        };
+        Directory.CreateDirectory("Previews");
+        foreach (var (name, pos, look) in shots)
+        {
+            cam.transform.position = pos;
+            cam.transform.LookAt(look);
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes("Previews/" + name + ".png", tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+        RenderTexture.active = null;
+        Debug.Log("[StoreClientSetup] previews written to Previews/");
     }
 
     [MenuItem("Tools/Store VR/3. Build APK")]
