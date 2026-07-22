@@ -1,43 +1,69 @@
 """PICO VR ブリッジ（プラグイン）。
 
-PICO 内の Unity クライアントと WebSocket 1 本で通信し、
-MuJoCo シミュレーションと VR を同期させる：
+PICO 内の Unity クライアント（plugin/PicoStoreClient）と UDP 1 ソケットで通信する。
+プロトコルは aquarium-vr-guide の実績ある方式を踏襲:
 
-  下り（サーバー → ヘッドセット）
-    - 接続時: シーン情報（ワールドの geom 一覧・移動可能範囲など）
-    - 30Hz:   ロボット全リンクのワールド位姿（Unity は置くだけ。関節計算は不要）
-    - 随時:   ロボット音声 PCM（バイナリ 0x02 + pcm16 24kHz mono）
-  上り（ヘッドセット → サーバー）
-    - 20Hz 程度: ユーザー位姿 {"type":"pose","x":..,"y":..,"yaw":..}
-                 （スティック移動・頭の向きは Unity 側で処理した結果を送る）
-    - 随時:   マイク PCM（バイナリ 0x01 + pcm16 24kHz mono）
+  クライアント → サーバー
+    - JSON VrInput: {"device":..,"head":{"pos":[mj x,y,z],"yaw":rad},..}  約60Hz
+      （クライアントは発見中ブロードキャストで送る → 本サーバーが応答すると自動発見）
+    - バイナリ 0xA1: マイク PCM [0xA1][srcLen][src][seq u16][n u16][int16 @22050]
 
-本体コードへの依存は「main.py が VRBridge を生成し、毎フレーム tick() を
-呼ぶ」「RealtimeDialogue に audio_bridge として渡す」の 2 点だけ。
-VR を使わない起動（--vr なし）では一切読み込まれない。
+  サーバー → クライアント（既知の各クライアントへユニキャスト）
+    - JSON WorldState: {"t":..,"bodies":[{"n":"g1_<link>","p":[x,y,z],
+      "q":[w,x,y,z]}],"clients":[],"you":"user"}  50Hz
+      q は **qpos0 の rest 姿勢からの世界回転デルタ**（g1.glb は qpos0 で
+      焼かれているため。クライアントは bind 回転に積むだけ）
+    - バイナリ 0xA1: ロボット音声 PCM（src="robot"、512 サンプル/フレーム @22050）
+
+本体コードへの接続点は「main.py が tick() を毎フレーム呼ぶ」
+「RealtimeDialogue に audio_bridge として渡す」の 2 点だけ（従来どおり）。
+音声は GPT 側 24kHz ↔ 線形補間リサンプル ↔ ワイヤ 22050Hz。
 """
-import asyncio
 import json
 import queue
+import socket
+import struct
 import threading
 import time
 
 import mujoco
 import numpy as np
 
-BROADCAST_HZ = 30
-MSG_MIC = 0x01     # ヘッドセット → サーバー: マイク PCM
-MSG_VOICE = 0x02   # サーバー → ヘッドセット: ロボット音声 PCM
-PCM_RATE = 24000   # 双方向とも pcm16 mono 24kHz
+PORT_DEFAULT = 9101
+STATE_HZ = 50
+WIRE_SR = 22050        # クライアント（MicStreamer/VoiceStreamer）のレート
+GPT_SR = 24000         # GPT-Realtime のレート
+FRAME = 512            # 音声フレームのサンプル数（<MTU）
+MAGIC = 0xA1
+CLIENT_TIMEOUT = 3.0
+
+
+def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
+    """int16 mono の線形補間リサンプル。"""
+    if sr_from == sr_to or len(pcm) == 0:
+        return pcm
+    n_out = int(round(len(pcm) * sr_to / sr_from))
+    x_out = np.linspace(0.0, len(pcm) - 1, n_out)
+    return np.interp(x_out, np.arange(len(pcm)), pcm.astype(np.float32)).astype(np.int16)
+
+
+def _quat_mul(a, b):
+    w0, x0, y0, z0 = a
+    w1, x1, y1, z1 = b
+    return np.array([
+        w0 * w1 - x0 * x1 - y0 * y1 - z0 * z1,
+        w0 * x1 + x0 * w1 + y0 * z1 - z0 * y1,
+        w0 * y1 - x0 * z1 + y0 * w1 + z0 * x1,
+        w0 * z1 + x0 * y1 - y0 * x1 + z0 * w1,
+    ])
 
 
 class AudioBridge:
-    """RealtimeDialogue と VR サーバーの間の音声受け渡し。
+    """RealtimeDialogue と VR サーバーの間の音声受け渡し（24kHz PCM16）。
 
-    RealtimeDialogue からは sounddevice の代わりとして使われる：
-      - mic_q   : ヘッドセットのマイク PCM（上り）
-      - out_q   : ロボット音声 PCM（下り、ヘッドセットで再生）
-      - speaking(): ロボット音声が再生中か（エコーゲート用）
+    - mic_q   : ヘッドセットのマイク PCM（上り、24kHz に変換済み）
+    - out_q   : ロボット音声 PCM（下り、24kHz のまま入れる）
+    - speaking(): ロボット音声が再生中か（エコーゲート用）
     """
 
     def __init__(self):
@@ -56,7 +82,7 @@ class AudioBridge:
             self.out_q.put_nowait(pcm)
         except queue.Full:
             return
-        dur = len(pcm) / 2 / PCM_RATE
+        dur = len(pcm) / 2 / GPT_SR
         now = time.monotonic()
         self._play_until = max(now, self._play_until) + dur
 
@@ -73,61 +99,45 @@ class AudioBridge:
 
 
 class VRBridge:
-    """MuJoCo と PICO クライアントの同期ブリッジ。
+    """MuJoCo と PICO クライアントの UDP 同期ブリッジ。"""
 
-    スレッド構成:
-      - ビューアスレッド: 毎フレーム tick() を呼ぶ（位姿のスナップショット取得と
-        ユーザー位姿の反映。MuJoCo データはこのスレッドからしか触らない）
-      - VR スレッド: asyncio で WebSocket サーバー（配信・受信）
-    """
-
-    def __init__(self, model, data, user_mid, port=8765):
+    def __init__(self, model, data, user_mid, port=PORT_DEFAULT):
         self.model = model
         self.data = data
         self.user_mid = int(user_mid)
-        self.port = port
+        self.port = int(port)
         self.audio = AudioBridge()
 
-        # ロボットのボディ一覧（mocap でない可動ボディ = G1 のリンク）
+        # ロボットのボディ（mocap でない可動ボディ = G1 リンク）。名前は g1_<link>
         self._bodies = []
         for b in range(1, model.nbody):
             if model.body_mocapid[b] < 0:
                 name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b)
-                self._bodies.append((b, name or f"body{b}"))
+                self._bodies.append((b, "g1_" + (name or f"body{b}")))
 
-        self._scene_msg = self._build_scene_msg()
+        # rest 世界回転を qpos0 で捕獲（g1.glb は qpos0 で焼かれている。
+        # keyframe で捕ると肘・膝の分だけロボットが歪む）
+        scratch = mujoco.MjData(model)
+        mujoco.mj_resetData(model, scratch)
+        mujoco.mj_forward(model, scratch)
+        self._qrest_conj = {}
+        for b, _ in self._bodies:
+            w, x, y, z = scratch.xquat[b]
+            self._qrest_conj[b] = np.array([w, -x, -y, -z])
+
         self._lock = threading.Lock()
-        self._pending_pose = None     # (x, y, yaw) ヘッドセットから
-        self._robot_msg = None        # 最新のロボット位姿 JSON
-        self._clients = set()
-        self._loop = None
-        self._thread = None
-
-    # ── シーン情報（接続時に 1 回送る） ──
-    def _build_scene_msg(self):
-        m = self.model
-        geoms = []
-        for g in range(m.ngeom):
-            if m.geom_bodyid[g] != 0:
-                continue                      # ワールド静止物のみ（ロボットは別配信）
-            gtype = int(m.geom_type[g])
-            names = {0: "plane", 2: "sphere", 3: "capsule", 4: "ellipsoid",
-                     5: "cylinder", 6: "box"}
-            geoms.append({
-                "name": mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom{g}",
-                "type": names.get(gtype, str(gtype)),
-                "pos": [round(float(v), 4) for v in m.geom_pos[g]],
-                "quat": [round(float(v), 4) for v in m.geom_quat[g]],
-                "size": [round(float(v), 4) for v in m.geom_size[g]],
-                "rgba": [round(float(v), 3) for v in m.geom_rgba[g]],
-            })
-        robot = [name for _, name in self._bodies]
-        return json.dumps({"type": "scene", "geoms": geoms, "robot_bodies": robot,
-                           "pcm_rate": PCM_RATE}, ensure_ascii=False)
+        self._pending_pose = None       # (x, y, yaw) mj 座標
+        self._state_msg = None          # 最新 WorldState (bytes)
+        self._clients = {}              # addr -> last_seen
+        self._t0 = time.monotonic()
+        self._voice_seq = 0
+        self._voice_buf24 = np.zeros(0, dtype=np.int16)   # 24k 側の残り
+        self._voice_buf22 = np.zeros(0, dtype=np.int16)   # 22.05k 側の未送信分
+        self._sock = None
+        self._threads = []
 
     # ── ビューアスレッドから毎フレーム ──
     def tick(self):
-        # ① ヘッドセットから届いたユーザー位姿を mocap に反映
         with self._lock:
             pose = self._pending_pose
             self._pending_pose = None
@@ -137,81 +147,117 @@ class VRBridge:
             self.data.mocap_pos[self.user_mid][1] = y
             self.data.mocap_quat[self.user_mid] = [
                 np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
-        # ② ロボット位姿のスナップショット
         bodies = []
         for b, name in self._bodies:
+            dq = _quat_mul(self.data.xquat[b], self._qrest_conj[b])
             bodies.append({
                 "n": name,
                 "p": [round(float(v), 4) for v in self.data.xpos[b]],
-                "q": [round(float(v), 4) for v in self.data.xquat[b]],
+                "q": [round(float(v), 4) for v in dq],
             })
-        self._robot_msg = json.dumps({"type": "robot", "bodies": bodies})
+        msg = {"t": round(time.monotonic() - self._t0, 3),
+               "bodies": bodies, "clients": [], "you": "user"}
+        self._state_msg = json.dumps(msg).encode()
 
-    # ── VR スレッド ──
+    # ── サーバー ──
     def start(self):
-        self._thread = threading.Thread(target=self._run, daemon=True, name="vr-server")
-        self._thread.start()
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind(("0.0.0.0", self.port))
+        for fn in (self._rx_loop, self._state_loop, self._voice_loop):
+            th = threading.Thread(target=fn, daemon=True, name=f"vr-{fn.__name__}")
+            th.start()
+            self._threads.append(th)
+        print(f"[vr] UDP サーバー起動 0.0.0.0:{self.port}（クライアントは自動発見）")
 
-    def _run(self):
-        asyncio.run(self._serve())
+    def _alive_clients(self):
+        now = time.monotonic()
+        with self._lock:
+            dead = [a for a, ts in self._clients.items() if now - ts > CLIENT_TIMEOUT]
+            for a in dead:
+                del self._clients[a]
+                print(f"[vr] クライアント切断: {a[0]}:{a[1]}")
+            return list(self._clients.keys())
 
-    async def _serve(self):
-        import websockets
-
-        self._loop = asyncio.get_running_loop()
-        async with websockets.serve(self._handler, "0.0.0.0", self.port,
-                                    max_size=2 ** 22):
-            print(f"[vr] WebSocket サーバー起動 ws://0.0.0.0:{self.port}")
-            await asyncio.gather(self._broadcaster(), self._voice_sender())
-
-    async def _handler(self, ws):
-        peer = getattr(ws, "remote_address", "?")
-        print(f"[vr] クライアント接続: {peer}")
-        self._clients.add(ws)
-        try:
-            await ws.send(self._scene_msg)
-            async for msg in ws:
-                if isinstance(msg, bytes):
-                    if msg[:1] == bytes([MSG_MIC]):
-                        self.audio.feed_mic(msg[1:])
-                    continue
-                try:
-                    ev = json.loads(msg)
-                except json.JSONDecodeError:
-                    continue
-                if ev.get("type") == "pose":
-                    with self._lock:
-                        self._pending_pose = (
-                            float(ev.get("x", 0.0)),
-                            float(ev.get("y", 0.0)),
-                            float(ev.get("yaw", 0.0)),
-                        )
-        except Exception:
-            pass
-        finally:
-            self._clients.discard(ws)
-            print(f"[vr] クライアント切断: {peer}")
-
-    async def _broadcast(self, msg):
-        for ws in list(self._clients):
-            try:
-                await ws.send(msg)
-            except Exception:
-                self._clients.discard(ws)
-
-    async def _broadcaster(self):
-        while True:
-            if self._robot_msg and self._clients:
-                await self._broadcast(self._robot_msg)
-            await asyncio.sleep(1.0 / BROADCAST_HZ)
-
-    async def _voice_sender(self):
-        header = bytes([MSG_VOICE])
+    def _rx_loop(self):
         while True:
             try:
-                pcm = self.audio.out_q.get_nowait()
-            except queue.Empty:
-                await asyncio.sleep(0.01)
+                data, addr = self._sock.recvfrom(65536)
+            except OSError:
+                return
+            with self._lock:
+                if addr not in self._clients:
+                    print(f"[vr] クライアント接続: {addr[0]}:{addr[1]}")
+                self._clients[addr] = time.monotonic()
+            if not data:
                 continue
-            if self._clients:
-                await self._broadcast(header + pcm)
+            if data[0] == MAGIC:
+                self._on_mic(data)
+                continue
+            try:
+                ev = json.loads(data.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            head = ev.get("head") or {}
+            pos = head.get("pos")
+            if pos and len(pos) >= 2:
+                with self._lock:
+                    self._pending_pose = (
+                        float(pos[0]), float(pos[1]), float(head.get("yaw", 0.0)))
+
+    def _on_mic(self, d: bytes):
+        # [0xA1][srcLen][src][seq u16][n u16][pcm16 @22050]
+        if len(d) < 6:
+            return
+        sl = d[1]
+        off = 2 + sl
+        if len(d) < off + 4:
+            return
+        n = d[off + 2] | (d[off + 3] << 8)
+        off += 4
+        if n <= 0 or len(d) < off + n * 2:
+            return
+        pcm22 = np.frombuffer(d, dtype="<i2", count=n, offset=off)
+        pcm24 = _resample(pcm22, WIRE_SR, GPT_SR)
+        self.audio.feed_mic(pcm24.tobytes())
+
+    def _state_loop(self):
+        while True:
+            msg = self._state_msg
+            if msg:
+                for addr in self._alive_clients():
+                    try:
+                        self._sock.sendto(msg, addr)
+                    except OSError:
+                        pass
+            time.sleep(1.0 / STATE_HZ)
+
+    def _voice_loop(self):
+        src = b"robot"
+        header_base = bytes([MAGIC, len(src)]) + src
+        while True:
+            try:
+                pcm = self.audio.out_q.get(timeout=0.05)
+            except queue.Empty:
+                pcm = None
+            if pcm:
+                self._voice_buf24 = np.concatenate(
+                    [self._voice_buf24, np.frombuffer(pcm, dtype="<i2")])
+            # 24k → 22.05k へまとめてリサンプル（境界ノイズを避けるためブロック処理）
+            if len(self._voice_buf24) >= 2400:
+                block = self._voice_buf24
+                self._voice_buf24 = np.zeros(0, dtype=np.int16)
+                self._voice_buf22 = np.concatenate(
+                    [self._voice_buf22, _resample(block, GPT_SR, WIRE_SR)])
+            # 512 サンプルずつ送信
+            while len(self._voice_buf22) >= FRAME:
+                frame, self._voice_buf22 = self._voice_buf22[:FRAME], self._voice_buf22[FRAME:]
+                pkt = (header_base
+                       + struct.pack("<HH", self._voice_seq & 0xFFFF, FRAME)
+                       + frame.tobytes())
+                self._voice_seq = (self._voice_seq + 1) & 0xFFFF
+                for addr in self._alive_clients():
+                    try:
+                        self._sock.sendto(pkt, addr)
+                    except OSError:
+                        pass

@@ -369,7 +369,7 @@ def main():
     if args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on"):
         from plugin.vr_server import VRBridge
         vr_bridge = VRBridge(model, data, user_mid=user_ctl.mid,
-                             port=int(os.environ.get("VR_PORT", "8765")))
+                             port=int(os.environ.get("VR_PORT", "9101")))
         vr_bridge.start()
 
     if args.text:

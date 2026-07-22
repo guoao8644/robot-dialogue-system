@@ -1,75 +1,70 @@
 """VR モッククライアント — ヘッドセットなしでブリッジの動作確認をする。
 
-PICO の Unity クライアントの代わりに WebSocket で接続し、
-  - シーン情報とロボット位姿の受信を確認
+PICO の Unity クライアントの代わりに UDP で接続し、
+  - ロボット位姿 WorldState の受信を確認（自動発見と同じ手順: 送れば返ってくる）
   - ユーザー位姿（円を描いて歩く）を送信 → MuJoCo の人間モデルが動く
-  - 無音のマイク PCM を送信
-  - ロボット音声 PCM の受信量を表示
-する。
+  - 22.05kHz のマイク PCM フレームを送信
+  - ロボット音声フレーム（0xA1, src="robot"）の受信量を表示
 
 使い方:
   ターミナル1: python main.py --text --vr     (macOS: mjpython)
   ターミナル2: python plugin/vr_mock_client.py
 """
-import asyncio
 import json
 import math
+import socket
+import struct
 import sys
 import time
 
 
-async def run(url="ws://localhost:8765", seconds=10.0):
-    import websockets
+def run(host="127.0.0.1", port=9101, seconds=10.0):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(0.5)
+    server = (host, port)
+    print(f"送信先: {server}")
 
-    print(f"接続中: {url}")
-    async with websockets.connect(url, max_size=2 ** 22) as ws:
-        robot_frames = 0
-        voice_bytes = 0
-        scene = None
-        t0 = time.monotonic()
-        silence = bytes([0x01]) + b"\x00" * 2400  # 50ms の無音マイク
+    t0 = time.monotonic()
+    state_frames = 0
+    voice_frames = 0
+    first_body = None
+    mic = bytes([0xA1, 4]) + b"user" + struct.pack("<HH", 0, 512) + b"\x00" * 1024
 
-        async def sender():
-            while time.monotonic() - t0 < seconds:
-                t = time.monotonic() - t0
-                # 入口付近で小さな円を描いて歩く
-                x = 1.8 + 0.3 * math.cos(t)
-                y = 0.0 + 0.3 * math.sin(t)
-                yaw = math.pi + 0.3 * math.sin(t * 0.7)
-                await ws.send(json.dumps({"type": "pose", "x": x, "y": y, "yaw": yaw}))
-                await ws.send(silence)
-                await asyncio.sleep(0.05)
-
-        send_task = asyncio.create_task(sender())
+    while time.monotonic() - t0 < seconds:
+        t = time.monotonic() - t0
+        # 入口付近で小さな円を描いて歩く（mj 座標）
+        pose = {"device": "mock", "head": {
+            "pos": [1.8 + 0.3 * math.cos(t), 0.3 * math.sin(t), 1.1],
+            "yaw": math.pi + 0.3 * math.sin(t * 0.7)}}
+        sock.sendto(json.dumps(pose).encode(), server)
+        sock.sendto(mic, server)
         try:
-            while time.monotonic() - t0 < seconds:
-                msg = await asyncio.wait_for(ws.recv(), timeout=2.0)
-                if isinstance(msg, bytes):
-                    if msg[:1] == b"\x02":
-                        voice_bytes += len(msg) - 1
-                    continue
-                ev = json.loads(msg)
-                if ev.get("type") == "scene":
-                    scene = ev
-                    print(f"scene 受信: geoms={len(ev['geoms'])} "
-                          f"robot_bodies={len(ev['robot_bodies'])}")
-                elif ev.get("type") == "robot":
-                    robot_frames += 1
-                    if robot_frames == 1:
-                        b0 = ev["bodies"][0]
-                        print(f"robot 位姿 受信開始: {b0['n']} p={b0['p']}")
-        finally:
-            send_task.cancel()
+            data, _ = sock.recvfrom(65536)
+        except socket.timeout:
+            continue
+        if data[:1] == b"\xa1":
+            voice_frames += 1
+            continue
+        try:
+            ws = json.loads(data.decode())
+        except Exception:
+            continue
+        if ws.get("bodies"):
+            state_frames += 1
+            if first_body is None:
+                first_body = ws["bodies"][0]
+                print(f"WorldState 受信開始: bodies={len(ws['bodies'])} "
+                      f"you={ws.get('you')} 例={first_body['n']} p={first_body['p']}")
+        time.sleep(0.02)
 
-        dur = time.monotonic() - t0
-        print(f"\n--- {dur:.1f}s の結果 ---")
-        print(f"scene: {'OK' if scene else 'なし'}")
-        print(f"robot 位姿: {robot_frames} frames ({robot_frames / dur:.1f} Hz)")
-        print(f"ロボット音声: {voice_bytes} bytes")
-        assert scene and robot_frames > 0
-        print("モッククライアント OK")
+    dur = time.monotonic() - t0
+    print(f"\n--- {dur:.1f}s の結果 ---")
+    print(f"WorldState: {state_frames} frames")
+    print(f"ロボット音声: {voice_frames} frames")
+    assert state_frames > 0, "WorldState が届いていません"
+    print("モッククライアント OK")
 
 
 if __name__ == "__main__":
-    url = sys.argv[1] if len(sys.argv) > 1 else "ws://localhost:8765"
-    asyncio.run(run(url))
+    host = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
+    run(host)

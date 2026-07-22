@@ -17,4 +17,4 @@ VOICE=marin
 
 # PICO VR 連携（plugin/ 参照。1 で有効）
 # VR=1
-# VR_PORT=8765
+# VR_PORT=9101
