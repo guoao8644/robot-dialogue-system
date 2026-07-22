@@ -86,8 +86,12 @@ robot-dialogue-system/
 ├── motions/          モーションデータ 39 種
 ├── scenes/           シーン（store）+ G1 ロボットモデル（g1）
 ├── robot_sim/        動作再生・歩行・経路探索
-└── dialogue/         GPT-Realtime クライアント
+├── dialogue/         GPT-Realtime クライアント
+└── plugin/           PICO VR 連携（任意。plugin/README.md 参照）
 ```
+
+**PICO VR で遊ぶ**：`python main.py --vr` で VR ブリッジが起動し、PICO 内の
+Unity クライアントからお客様視点で会話・移動できます。詳細は [plugin/README.md](plugin/README.md)。
 
 新しいシーンを作るには：`scenes/store/` をコピーして編集し、`prompt.txt` を
 新しい内容に書き換えて `settings.txt` に `SCENE=<シーン名>` と書きます。

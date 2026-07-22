@@ -84,7 +84,7 @@ def load_scene(name):
     return xml, cfg
 
 
-def start_dialogue_thread(controller, system_prompt, args):
+def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
     from dialogue.realtime_client import RealtimeDialogue
 
     client = RealtimeDialogue(
@@ -95,6 +95,7 @@ def start_dialogue_thread(controller, system_prompt, args):
         mic_device=args.mic_device,
         out_device=args.out_device,
         allow_barge_in=args.barge_in,
+        audio_bridge=audio_bridge,
     )
 
     def runner():
@@ -325,6 +326,8 @@ def main():
     p.add_argument("--voice", default=None, help="音声ボイス（デフォルト: marin。cedar/alloy/shimmer など）")
     p.add_argument("--mic-device", default=None, help="マイクのデバイス番号または名前の一部")
     p.add_argument("--out-device", default=None, help="スピーカーのデバイス番号または名前の一部")
+    p.add_argument("--vr", action="store_true",
+                   help="PICO VR ブリッジを起動（settings.txt の VR=1 でも可。plugin/ 参照）")
     p.add_argument("--barge-in", action="store_true",
                    help="ロボット発話中の音声割り込みを許可（ヘッドホン使用時のみ推奨）")
     p.add_argument("--list-audio", action="store_true", help="オーディオデバイス一覧を表示して終了")
@@ -356,6 +359,19 @@ def main():
     controller.write_qpos(data.qpos)
     mujoco.mj_forward(model, data)
 
+    user_ctl = UserModelControl(
+        model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
+    view_ctl = ViewControl(
+        model, free_cam=getattr(scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25)))
+
+    # ── VR プラグイン（任意）: --vr または settings.txt の VR=1 で挂載 ──
+    vr_bridge = None
+    if args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on"):
+        from plugin.vr_server import VRBridge
+        vr_bridge = VRBridge(model, data, user_mid=user_ctl.mid,
+                             port=int(os.environ.get("VR_PORT", "8765")))
+        vr_bridge.start()
+
     if args.text:
         start_text_thread(controller)
     else:
@@ -366,12 +382,8 @@ def main():
             sys.exit(1)
         from dialogue.prompts import build_system_prompt
         system_prompt = build_system_prompt(scene_cfg.LOCATIONS)
-        start_dialogue_thread(controller, system_prompt, args)
-
-    user_ctl = UserModelControl(
-        model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
-    view_ctl = ViewControl(
-        model, free_cam=getattr(scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25)))
+        start_dialogue_thread(controller, system_prompt, args,
+                              audio_bridge=vr_bridge.audio if vr_bridge else None)
 
     def on_key(keycode):
         if not view_ctl.key_callback(keycode):
@@ -401,6 +413,8 @@ def main():
             controller.step(dt)
             controller.write_qpos(data.qpos)
             mujoco.mj_forward(model, data)
+            if vr_bridge is not None:
+                vr_bridge.tick()
             viewer.sync()
             rest = dt - (time.perf_counter() - t0)
             if rest > 0:

@@ -14,3 +14,7 @@ VOICE=marin
 
 # Realtime モデル（通常は変更不要）
 # MODEL=gpt-realtime
+
+# PICO VR 連携（plugin/ 参照。1 で有効）
+# VR=1
+# VR_PORT=8765

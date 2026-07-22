@@ -96,9 +96,12 @@ def build_tools(locations):
 class RealtimeDialogue:
     def __init__(self, controller, system_prompt, model=None, voice=None,
                  api_key=None, mic_device=None, out_device=None,
-                 allow_barge_in=False):
+                 allow_barge_in=False, audio_bridge=None):
         self.controller = controller
         self.system_prompt = system_prompt
+        # VR プラグイン使用時は sounddevice の代わりに audio_bridge 経由で
+        # 音声を入出力する（plugin/vr_server.py の AudioBridge）
+        self.audio_bridge = audio_bridge
         # settings.txt では MODEL= / VOICE= の短い名前で設定できる
         self.model = (model or os.environ.get("MODEL")
                       or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"))
@@ -183,10 +186,29 @@ class RealtimeDialogue:
     # ── audio ──
     def _robot_speaking(self):
         """ロボットの音声が再生中（+ 残響の 0.4 秒）かどうか。"""
+        if self.audio_bridge is not None:
+            return self.audio_bridge.speaking()
         return (len(self._audio_out) > 0
                 or time.monotonic() - self._last_play_ts < 0.4)
 
     async def stream_mic(self):
+        if self.audio_bridge is not None:
+            # VR モード: ヘッドセットのマイク PCM (24kHz) を受け取る
+            import queue as _queue
+            print("[audio] VR マイク入力を使用します")
+            while True:
+                try:
+                    chunk = self.audio_bridge.mic_q.get_nowait()
+                except _queue.Empty:
+                    await asyncio.sleep(0.01)
+                    continue
+                if not self.allow_barge_in and self._robot_speaking():
+                    continue
+                await self._send({
+                    "type": "input_audio_buffer.append",
+                    "audio": base64.b64encode(chunk).decode(),
+                })
+
         import sounddevice as sd
 
         loop = asyncio.get_running_loop()
@@ -213,6 +235,11 @@ class RealtimeDialogue:
                 })
 
     async def play_audio(self):
+        if self.audio_bridge is not None:
+            print("[audio] ロボット音声はヘッドセットへ送信します")
+            while True:
+                await asyncio.sleep(1.0)
+
         import sounddevice as sd
 
         loop = asyncio.get_running_loop()
@@ -354,7 +381,11 @@ class RealtimeDialogue:
             elif t in ("response.output_audio.delta", "response.audio.delta"):
                 b64 = ev.get("delta", "")
                 if b64:
-                    self._audio_out.extend(base64.b64decode(b64))
+                    pcm = base64.b64decode(b64)
+                    if self.audio_bridge is not None:
+                        self.audio_bridge.play(pcm)
+                    else:
+                        self._audio_out.extend(pcm)
 
             elif t in ("response.output_audio_transcript.delta",
                        "response.audio_transcript.delta"):
@@ -374,6 +405,8 @@ class RealtimeDialogue:
                 self._user_spoke = True
                 # barge-in: drop queued robot speech, stop the current gesture
                 self._audio_out.clear()
+                if self.audio_bridge is not None:
+                    self.audio_bridge.clear()
                 self.controller.stop_gesture()
                 print("\n🎤 [聞き取り中...]")
 
