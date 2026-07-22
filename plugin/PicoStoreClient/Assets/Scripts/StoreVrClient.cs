@@ -229,7 +229,10 @@ public class StoreVrClient : MonoBehaviour
         if (mic != null)
         {
             if (!mic.Running) mic.Start();
-            mic.Pump(string.IsNullOrEmpty(you) ? "user" : you, client);
+            // ヘッドセットを外している間はマイクを送らない（外したまま
+            // 環境音を送り続けると音声認識が幻聴する）
+            if (wasPresent)
+                mic.Pump(string.IsNullOrEmpty(you) ? "user" : you, client);
         }
     }
 

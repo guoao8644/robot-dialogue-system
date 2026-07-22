@@ -100,12 +100,13 @@
       <geom type="capsule" fromto="0 -0.075 0.00 0 -0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
       <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0  0.139 0 0.990" fovy="70"/>
     </body>
-    <!-- VR コントローラーの位置マーカー（VR 接続時に実位置へ追従） -->
+    <!-- VR コントローラーの位置マーカー（左=青 / 右=オレンジ。VR 接続時に実位置へ追従、
+         トラッキングが無いときはユーザーの脇に追従） -->
     <body name="user_lhand" mocap="true" pos="1.65 0.25 0.9">
-      <geom type="sphere" size="0.045" rgba="0.85 0.65 0.45 1" contype="0" conaffinity="0"/>
+      <geom type="sphere" size="0.055" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
     </body>
     <body name="user_rhand" mocap="true" pos="1.65 -0.25 0.9">
-      <geom type="sphere" size="0.045" rgba="0.85 0.65 0.45 1" contype="0" conaffinity="0"/>
+      <geom type="sphere" size="0.055" rgba="0.95 0.50 0.20 1" contype="0" conaffinity="0"/>
     </body>
   </worldbody>
 </mujoco>

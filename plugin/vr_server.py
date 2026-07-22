@@ -38,6 +38,11 @@ FRAME = 512            # 音声フレームのサンプル数（<MTU）
 MAGIC = 0xA1
 CLIENT_TIMEOUT = 3.0
 MIC_GAIN = float(os.environ.get("VR_MIC_GAIN", "2.5"))   # PICO マイクは電平低めなので増幅
+# ノイズゲート（ゲイン適用後の int16 RMS。0 で無効）。無音を GPT に流すと
+# Whisper が「Bye」「Thank you」等を幻聴するため、発話時だけ通す
+MIC_GATE = float(os.environ.get("VR_MIC_GATE", "400"))
+GATE_OPEN_FRAMES = 3     # 連続これだけ超えたら開く（~70ms、ノイズスパイク除け）
+GATE_HANG_FRAMES = 25    # 下回ってもこれだけ保持（~580ms、語尾切れ防止）
 
 
 def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
@@ -139,6 +144,8 @@ class VRBridge:
         self._lock = threading.Lock()
         self._pending_pose = None       # (x, y, yaw) mj 座標
         self._pending_hands = {}        # {"l": (x,y,z), "r": (x,y,z)}
+        self._hand_seen = {"l": 0.0, "r": 0.0}   # 最終受信時刻
+        self._last_user = None          # 直近の (x, y, yaw)
         self._state_msg = None          # 最新 WorldState (bytes)
         self._clients = {}              # addr -> last_seen
         self._t0 = time.monotonic()
@@ -148,8 +155,13 @@ class VRBridge:
         self._sock = None
         self._threads = []
         self._mic_frames = 0
+        self._mic_fwd = 0
         self._voice_frames = 0
         self._last_stat = time.monotonic()
+        self._gate_open = False
+        self._gate_above = 0
+        self._gate_hang = 0
+        self._gate_prebuf = []    # 開門時に遡って流す直前フレーム
 
     # ── ビューアスレッドから毎フレーム ──
     def tick(self):
@@ -162,14 +174,29 @@ class VRBridge:
             self.data.mocap_pos[self.user_mid][1] = y
             self.data.mocap_quat[self.user_mid] = [
                 np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+            self._last_user = (x, y, yaw)
         with self._lock:
             hands = dict(self._pending_hands)
             self._pending_hands.clear()
-        for side, hpos in hands.items():
+            seen = dict(self._hand_seen)
+        now = time.monotonic()
+        for side in ("l", "r"):
             mid = self._hand_mids.get(side)
-            if mid is not None:
+            if mid is None:
+                continue
+            if side in hands:
+                hpos = hands[side]
                 self.data.mocap_pos[mid] = [hpos[0], hpos[1],
                                             min(2.2, max(0.1, hpos[2]))]
+            elif now - seen[side] > 0.5 and self._last_user is not None:
+                # コントローラー未トラッキング: ユーザーの脇に追従させる
+                ux, uy, uyaw = self._last_user
+                f = (np.cos(uyaw), np.sin(uyaw))
+                lat = 0.25 if side == "l" else -0.25   # 左手は進行方向の左側
+                self.data.mocap_pos[mid] = [
+                    ux - f[1] * lat + f[0] * 0.1,
+                    uy + f[0] * lat + f[1] * 0.1,
+                    0.9]
         bodies = []
         for b, name in self._bodies:
             dq = _quat_mul(self.data.xquat[b], self._qrest_conj[b])
@@ -234,6 +261,7 @@ class VRBridge:
                     with self._lock:
                         self._pending_hands[side] = (
                             float(hpos[0]), float(hpos[1]), float(hpos[2]))
+                        self._hand_seen[side] = time.monotonic()
 
     def _on_mic(self, d: bytes):
         # [0xA1][srcLen][src][seq u16][n u16][pcm16 @22050]
@@ -250,9 +278,34 @@ class VRBridge:
         pcm22 = np.frombuffer(d, dtype="<i2", count=n, offset=off).astype(np.float32)
         if MIC_GAIN != 1.0:
             pcm22 = np.clip(pcm22 * MIC_GAIN, -32768, 32767)
+        self._mic_frames += 1
+        if MIC_GATE > 0:
+            rms = float(np.sqrt(np.mean(pcm22 * pcm22)))
+            if rms >= MIC_GATE:
+                self._gate_above += 1
+                if self._gate_above >= GATE_OPEN_FRAMES and not self._gate_open:
+                    self._gate_open = True
+                    for old in self._gate_prebuf:      # 直前の音を遡って送る（語頭を守る）
+                        self.audio.feed_mic(old)
+                        self._mic_fwd += 1
+                    self._gate_prebuf = []
+                if self._gate_open:
+                    self._gate_hang = GATE_HANG_FRAMES
+            else:
+                self._gate_above = 0
+                if self._gate_hang > 0:
+                    self._gate_hang -= 1
+                else:
+                    self._gate_open = False
+            if not self._gate_open:
+                pre = _resample(pcm22.astype(np.int16), WIRE_SR, GPT_SR).tobytes()
+                self._gate_prebuf.append(pre)
+                if len(self._gate_prebuf) > GATE_OPEN_FRAMES + 1:
+                    self._gate_prebuf.pop(0)
+                return
         pcm24 = _resample(pcm22.astype(np.int16), WIRE_SR, GPT_SR)
         self.audio.feed_mic(pcm24.tobytes())
-        self._mic_frames += 1
+        self._mic_fwd += 1
 
     def _state_loop(self):
         while True:
@@ -266,9 +319,9 @@ class VRBridge:
             now = time.monotonic()
             if now - self._last_stat > 5.0:
                 if self._mic_frames or self._voice_frames:
-                    print(f"[vr] audio 5s: mic {self._mic_frames} frames受信 / "
-                          f"robot声 {self._voice_frames} frames送信")
-                self._mic_frames = self._voice_frames = 0
+                    print(f"[vr] audio 5s: mic 受信{self._mic_frames}/通過{self._mic_fwd} / "
+                          f"robot声 {self._voice_frames} frames")
+                self._mic_frames = self._mic_fwd = self._voice_frames = 0
                 self._last_stat = now
             time.sleep(1.0 / STATE_HZ)
 
