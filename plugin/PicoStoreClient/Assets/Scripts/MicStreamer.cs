@@ -85,10 +85,9 @@ public class MicStreamer
 
     void SendFrame()
     {
-        // voice-activity gate with hangover so we don't cut off word tails
-        double sum = 0; for (int i = 0; i < FRAME; i++) sum += frame[i] * frame[i];
-        float rms = Mathf.Sqrt((float)(sum / FRAME));
-        if (rms >= GATE) hang = HANGOVER; else if (hang > 0) hang--; else { seq = (seq + 1) & 0xFFFF; return; }
+        // ゲートなしで常時送信する（1 ユーザー構成。無音カットは GPT 側の VAD が行い、
+        // エコー対策はサーバー側ゲートが行う。PICO のマイクは電平が低く、ゲートに
+        // かかると発話の断片しか届かず認識が悪化するため）
 
         byte[] sb = Encoding.UTF8.GetBytes(srcId);
         int need = 2 + sb.Length + 4 + FRAME * 2;

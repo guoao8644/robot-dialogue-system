@@ -20,6 +20,7 @@ PICO 内の Unity クライアント（plugin/PicoStoreClient）と UDP 1 ソケ
 音声は GPT 側 24kHz ↔ 線形補間リサンプル ↔ ワイヤ 22050Hz。
 """
 import json
+import os
 import queue
 import socket
 import struct
@@ -36,6 +37,7 @@ GPT_SR = 24000         # GPT-Realtime のレート
 FRAME = 512            # 音声フレームのサンプル数（<MTU）
 MAGIC = 0xA1
 CLIENT_TIMEOUT = 3.0
+MIC_GAIN = float(os.environ.get("VR_MIC_GAIN", "2.5"))   # PICO マイクは電平低めなので増幅
 
 
 def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
@@ -125,8 +127,16 @@ class VRBridge:
             w, x, y, z = scratch.xquat[b]
             self._qrest_conj[b] = np.array([w, -x, -y, -z])
 
+        # 手マーカー（mocap）: シーンに存在する場合のみ追従させる
+        self._hand_mids = {}
+        for side, bname in (("l", "user_lhand"), ("r", "user_rhand")):
+            bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
+            if bid >= 0 and model.body_mocapid[bid] >= 0:
+                self._hand_mids[side] = int(model.body_mocapid[bid])
+
         self._lock = threading.Lock()
         self._pending_pose = None       # (x, y, yaw) mj 座標
+        self._pending_hands = {}        # {"l": (x,y,z), "r": (x,y,z)}
         self._state_msg = None          # 最新 WorldState (bytes)
         self._clients = {}              # addr -> last_seen
         self._t0 = time.monotonic()
@@ -135,6 +145,9 @@ class VRBridge:
         self._voice_buf22 = np.zeros(0, dtype=np.int16)   # 22.05k 側の未送信分
         self._sock = None
         self._threads = []
+        self._mic_frames = 0
+        self._voice_frames = 0
+        self._last_stat = time.monotonic()
 
     # ── ビューアスレッドから毎フレーム ──
     def tick(self):
@@ -147,6 +160,14 @@ class VRBridge:
             self.data.mocap_pos[self.user_mid][1] = y
             self.data.mocap_quat[self.user_mid] = [
                 np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+        with self._lock:
+            hands = dict(self._pending_hands)
+            self._pending_hands.clear()
+        for side, hpos in hands.items():
+            mid = self._hand_mids.get(side)
+            if mid is not None:
+                self.data.mocap_pos[mid] = [hpos[0], hpos[1],
+                                            min(2.2, max(0.1, hpos[2]))]
         bodies = []
         for b, name in self._bodies:
             dq = _quat_mul(self.data.xquat[b], self._qrest_conj[b])
@@ -204,6 +225,13 @@ class VRBridge:
                 with self._lock:
                     self._pending_pose = (
                         float(pos[0]), float(pos[1]), float(head.get("yaw", 0.0)))
+            for side in ("l", "r"):
+                hand = ev.get("left" if side == "l" else "right") or {}
+                hpos = hand.get("pos")
+                if hand.get("ok") and hpos and len(hpos) >= 3:
+                    with self._lock:
+                        self._pending_hands[side] = (
+                            float(hpos[0]), float(hpos[1]), float(hpos[2]))
 
     def _on_mic(self, d: bytes):
         # [0xA1][srcLen][src][seq u16][n u16][pcm16 @22050]
@@ -217,9 +245,12 @@ class VRBridge:
         off += 4
         if n <= 0 or len(d) < off + n * 2:
             return
-        pcm22 = np.frombuffer(d, dtype="<i2", count=n, offset=off)
-        pcm24 = _resample(pcm22, WIRE_SR, GPT_SR)
+        pcm22 = np.frombuffer(d, dtype="<i2", count=n, offset=off).astype(np.float32)
+        if MIC_GAIN != 1.0:
+            pcm22 = np.clip(pcm22 * MIC_GAIN, -32768, 32767)
+        pcm24 = _resample(pcm22.astype(np.int16), WIRE_SR, GPT_SR)
         self.audio.feed_mic(pcm24.tobytes())
+        self._mic_frames += 1
 
     def _state_loop(self):
         while True:
@@ -230,6 +261,13 @@ class VRBridge:
                         self._sock.sendto(msg, addr)
                     except OSError:
                         pass
+            now = time.monotonic()
+            if now - self._last_stat > 5.0:
+                if self._mic_frames or self._voice_frames:
+                    print(f"[vr] audio 5s: mic {self._mic_frames} frames受信 / "
+                          f"robot声 {self._voice_frames} frames送信")
+                self._mic_frames = self._voice_frames = 0
+                self._last_stat = now
             time.sleep(1.0 / STATE_HZ)
 
     def _voice_loop(self):
@@ -256,6 +294,7 @@ class VRBridge:
                        + struct.pack("<HH", self._voice_seq & 0xFFFF, FRAME)
                        + frame.tobytes())
                 self._voice_seq = (self._voice_seq + 1) & 0xFFFF
+                self._voice_frames += 1
                 for addr in self._alive_clients():
                     try:
                         self._sock.sendto(pkt, addr)

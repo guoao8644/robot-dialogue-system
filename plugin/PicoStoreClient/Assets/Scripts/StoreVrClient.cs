@@ -26,6 +26,9 @@ public class StoreVrClient : MonoBehaviour
     public Vector2 spawnXY = new Vector2(1.8f, 0f);   // user model の初期位置
     public float spawnYawDeg = 180f;                  // mj yaw（180° = -x 方向 = ロボットの方）
 
+    [Header("View")]
+    public float eyeHeight = 1.35f;   // 視点の高さ（G1=1.29m より少し高いくらいに正規化）
+
     [Header("Locomotion")]
     public float moveSpeed = 1.5f;
     public float turnSpeed = 60f;
@@ -162,6 +165,7 @@ public class StoreVrClient : MonoBehaviour
         }
 
         if (settings != null) settings.Tick();
+        NormalizeEyeHeight();
         Locomote();
         CollisionPushback();
         SendInput();
@@ -227,6 +231,17 @@ public class StoreVrClient : MonoBehaviour
             if (!mic.Running) mic.Start();
             mic.Pump(string.IsNullOrEmpty(you) ? "user" : you, client);
         }
+    }
+
+    // 視点の高さを eyeHeight (1.35m = G1 より少し上) に完全固定する。
+    // 実際の頭の上下位置は無視（座っていても立っていても同じ高さ）。
+    // 回転と水平方向の頭の動きはそのままトラッキングされる
+    void NormalizeEyeHeight()
+    {
+        if (xrOrigin == null || hmdCamera == null) return;
+        Vector3 pos = xrOrigin.position;
+        pos.y += eyeHeight - hmdCamera.transform.position.y;
+        xrOrigin.position = pos;
     }
 
     void Locomote()
@@ -335,7 +350,22 @@ public class StoreVrClient : MonoBehaviour
             if (fh.sqrMagnitude > 1e-6f)
                 inp.head.yaw = Mathf.Atan2(fh.z, fh.x);
         }
+        FillHand(XRNode.LeftHand, inp.left);
+        FillHand(XRNode.RightHand, inp.right);
         client.SendInput(JsonUtility.ToJson(inp));
+    }
+
+    // コントローラーのワールド位置を mj 座標で送る（デスクトップ側の手マーカー用）
+    void FillHand(XRNode node, HandPose hp)
+    {
+        InputDevice dev = InputDevices.GetDeviceAtXRNode(node);
+        if (dev.isValid && dev.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p))
+        {
+            Vector3 w = camOffset != null ? camOffset.TransformPoint(p) : p;
+            hp.pos = new float[] { w.x, w.z, w.y };
+            hp.ok = 1;
+        }
+        else hp.ok = 0;
     }
 
     void OnDestroy()

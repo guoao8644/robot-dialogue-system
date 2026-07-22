@@ -42,7 +42,7 @@ public class VoiceStreamer
         s.src.spatialBlend = 1f;                                // fully 3D -> distance attenuation
         s.src.dopplerLevel = 0f;
         s.src.rolloffMode = AudioRolloffMode.Linear;
-        s.src.minDistance = 1.5f;                               // full volume within 1.5 m of the robot
+        s.src.minDistance = 2.5f;                               // 2.5m 以内はフル音量（聞き取りやすく）
         s.src.maxDistance = 16f;                                // inaudible past 16 m
         s.src.loop = true;
         Stream cap = s;
