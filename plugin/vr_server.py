@@ -72,6 +72,7 @@ class AudioBridge:
         self.mic_q = queue.Queue(maxsize=400)
         self.out_q = queue.Queue(maxsize=400)
         self._play_until = 0.0
+        self.clear_gen = 0          # barge-in のたびに増える（送信側がバッファを破棄する合図）
 
     def feed_mic(self, pcm: bytes):
         try:
@@ -98,6 +99,7 @@ class AudioBridge:
             except queue.Empty:
                 break
         self._play_until = 0.0
+        self.clear_gen += 1
 
 
 class VRBridge:
@@ -271,11 +273,22 @@ class VRBridge:
             time.sleep(1.0 / STATE_HZ)
 
     def _voice_loop(self):
+        # GPT は音声を実時間よりずっと速く生成する。そのまま送るとクライアントの
+        # 3 秒リングバッファが溢れて先頭が捨てられ、「速く聞こえる・途切れる」
+        # 症状になる。ここで実時間ペース（わずかに速い 1.1x 上限）に絞って送る。
         src = b"robot"
         header_base = bytes([MAGIC, len(src)]) + src
+        frame_dur = FRAME / WIRE_SR / 1.1     # ≈21ms/フレーム（1.1x で遅延を回収）
+        next_send = time.monotonic()
+        gen = self.audio.clear_gen
         while True:
+            if gen != self.audio.clear_gen:   # barge-in: 未送信の音声を破棄
+                gen = self.audio.clear_gen
+                self._voice_buf24 = np.zeros(0, dtype=np.int16)
+                self._voice_buf22 = np.zeros(0, dtype=np.int16)
+                next_send = time.monotonic()
             try:
-                pcm = self.audio.out_q.get(timeout=0.05)
+                pcm = self.audio.out_q.get(timeout=0.02)
             except queue.Empty:
                 pcm = None
             if pcm:
@@ -287,8 +300,9 @@ class VRBridge:
                 self._voice_buf24 = np.zeros(0, dtype=np.int16)
                 self._voice_buf22 = np.concatenate(
                     [self._voice_buf22, _resample(block, GPT_SR, WIRE_SR)])
-            # 512 サンプルずつ送信
-            while len(self._voice_buf22) >= FRAME:
+            # 実時間ペースで 512 サンプルずつ送信
+            now = time.monotonic()
+            while len(self._voice_buf22) >= FRAME and now >= next_send:
                 frame, self._voice_buf22 = self._voice_buf22[:FRAME], self._voice_buf22[FRAME:]
                 pkt = (header_base
                        + struct.pack("<HH", self._voice_seq & 0xFFFF, FRAME)
@@ -300,3 +314,5 @@ class VRBridge:
                         self._sock.sendto(pkt, addr)
                     except OSError:
                         pass
+                next_send = max(next_send + frame_dur, now - 0.2)
+                now = time.monotonic()
