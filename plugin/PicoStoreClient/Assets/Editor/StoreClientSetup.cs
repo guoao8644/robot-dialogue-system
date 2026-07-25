@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
 using UnityEngine.SpatialTracking;   // legacy TrackedPoseDriver (com.unity.xr.legacyinputhelpers)
+using Unity.XR.PXR;                  // PXR_ControllerLoader（公式コントローラーモデル）
 
 // scene_geoms.json（python plugin/export_scene.py が生成、Assets/Models/ に置く）の形式
 [Serializable] public class SceneGeom { public string name; public string type; public float[] pos; public float[] quat; public float[] size; public float[] rgba; }
@@ -59,6 +60,12 @@ public static class StoreClientSetup
         light.type = LightType.Directional; light.intensity = 1.0f;
         lightGO.transform.rotation = Quaternion.Euler(60, -35, 0);
 
+        // --- 手（公式コントローラーモデル）: PXR_ControllerLoader が
+        //     OpenXRExtensions.GetControllerType() で機種を判定し、
+        //     対応するモデル（PICO 4 Ultra なら手付きモデル）を実行時に生成する ---
+        CreateHand(offset.transform, "HandL", true);
+        CreateHand(offset.transform, "HandR", false);
+
         // --- ModelsRoot + クライアント ---
         var modelsRoot = new GameObject("ModelsRoot");
         var clientGO = new GameObject("StoreVrClient");
@@ -77,6 +84,36 @@ public static class StoreClientSetup
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.demo.robotstorevr");
         PlayerSettings.productName = "RobotStoreVR";
         Debug.Log("[StoreClientSetup] Scene + build settings done.");
+    }
+
+    const string PXR_MODELS = "Packages/com.unity.xr.openxr.picoxr/Assets/Resources/Controller/";
+
+    static GameObject LoadCtrlModel(string file)
+    {
+        var go = AssetDatabase.LoadAssetAtPath<GameObject>(PXR_MODELS + file + ".prefab");
+        if (go == null) Debug.LogWarning("[StoreClientSetup] controller model not found: " + file);
+        return go;
+    }
+
+    // XR セッション空間（Camera Offset）の子として手を作る。位置・回転は
+    // StoreVrClient がコントローラー姿勢で毎フレーム更新する
+    static void CreateHand(Transform parent, string name, bool isLeft)
+    {
+        var hand = new GameObject(name);
+        hand.transform.SetParent(parent, false);
+        var loader = hand.AddComponent<PXR_ControllerLoader>();
+
+        // 機種別モデル。PICO 4 Ultra は手付き（トリガー/グリップで指が動く）
+        var so = new SerializedObject(loader);
+        so.FindProperty("Lefthand").boolValue = isLeft;
+        so.FindProperty("neo3L").objectReferenceValue = LoadCtrlModel("Neo 3 L");
+        so.FindProperty("neo3R").objectReferenceValue = LoadCtrlModel("Neo 3 R");
+        so.FindProperty("PICO_4L").objectReferenceValue = LoadCtrlModel("PICO 4 L");
+        so.FindProperty("PICO_4R").objectReferenceValue = LoadCtrlModel("PICO 4 R");
+        so.FindProperty("G3").objectReferenceValue = LoadCtrlModel("G3");
+        so.FindProperty("PICO_4U_L").objectReferenceValue = LoadCtrlModel("PICO 4U L WithHand");
+        so.FindProperty("PICO_4U_R").objectReferenceValue = LoadCtrlModel("PICO 4U R WithHand");
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     [MenuItem("Tools/Store VR/2. Place Store + G1")]
