@@ -28,6 +28,7 @@ public class StoreVrClient : MonoBehaviour
 
     [Header("View")]
     public float eyeHeight = 1.35f;   // 視点の高さ（G1=1.29m より少し高いくらいに正規化）
+    public bool showHands = true;     // 自分の手（コントローラー）を VR 内に表示する
 
     [Header("Locomotion")]
     public float moveSpeed = 1.5f;
@@ -52,6 +53,7 @@ public class StoreVrClient : MonoBehaviour
     readonly Dictionary<string, Quaternion> bindRot = new Dictionary<string, Quaternion>();
     readonly Dictionary<Transform, Tgt> targets = new Dictionary<Transform, Tgt>();
     Transform camOffset, xrOrigin;
+    Transform handL, handR;           // VR 内に表示する自分の手
     Transform g1Root, g1Body;
     SphereCollider headProbe;
     bool g1Seen;
@@ -138,6 +140,13 @@ public class StoreVrClient : MonoBehaviour
         settings = new GameObject("SettingsMenu").AddComponent<SettingsMenu>();
         settings.Init(hmdCamera, camOffset);
 
+        if (showHands)
+        {
+            // 左=青 / 右=オレンジ（デスクトップ側の手マーカーと同じ色分け）
+            handL = MakeHand("HandL", new Color(0.25f, 0.55f, 0.95f));
+            handR = MakeHand("HandR", new Color(0.95f, 0.50f, 0.20f));
+        }
+
         Debug.Log($"[StoreVrClient] {device} -> {serverIp}:{serverPort}, indexed {bones.Count} nodes, " +
                   $"g1_pelvis? {bones.ContainsKey("g1_pelvis")}");
     }
@@ -165,6 +174,7 @@ public class StoreVrClient : MonoBehaviour
         }
 
         if (settings != null) settings.Tick();
+        UpdateHands();
         NormalizeEyeHeight();
         Locomote();
         CollisionPushback();
@@ -234,6 +244,56 @@ public class StoreVrClient : MonoBehaviour
             if (wasPresent)
                 mic.Pump(string.IsNullOrEmpty(you) ? "user" : you, client);
         }
+    }
+
+    // 手のビジュアル: 手のひら球 + 前方を示す細い棒（指差し方向が分かる）
+    Transform MakeHand(string name, Color color)
+    {
+        var root = new GameObject(name).transform;
+        var mat = new Material(Shader.Find("Standard")) { color = color };
+        mat.SetFloat("_Glossiness", 0.25f);
+
+        var palm = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        palm.name = "palm";
+        palm.transform.SetParent(root, false);
+        palm.transform.localScale = Vector3.one * 0.07f;
+        DestroyImmediate(palm.GetComponent<Collider>());
+        palm.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+        var point = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        point.name = "point";
+        point.transform.SetParent(root, false);
+        point.transform.localPosition = new Vector3(0f, 0f, 0.055f);
+        point.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // 円柱の軸を前方へ
+        point.transform.localScale = new Vector3(0.016f, 0.05f, 0.016f);
+        DestroyImmediate(point.GetComponent<Collider>());
+        point.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        return root;
+    }
+
+    // コントローラーの姿勢を毎フレーム反映（ネットワークを介さないローカル描画）
+    void UpdateHands()
+    {
+        UpdateHand(XRNode.LeftHand, handL);
+        UpdateHand(XRNode.RightHand, handR);
+    }
+
+    void UpdateHand(XRNode node, Transform tr)
+    {
+        if (tr == null) return;
+        InputDevice dev = InputDevices.GetDeviceAtXRNode(node);
+        bool ok = dev.isValid && dev.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p);
+        if (!ok)
+        {
+            if (tr.gameObject.activeSelf) tr.gameObject.SetActive(false);
+            return;
+        }
+        dev.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 pos);
+        dev.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rot);
+        // デバイス姿勢は XR セッション空間 → Camera Offset でワールドへ
+        tr.position = camOffset != null ? camOffset.TransformPoint(pos) : pos;
+        tr.rotation = camOffset != null ? camOffset.rotation * rot : rot;
+        if (!tr.gameObject.activeSelf) tr.gameObject.SetActive(true);
     }
 
     // 視点の高さを eyeHeight (1.35m = G1 より少し上) に完全固定する。
