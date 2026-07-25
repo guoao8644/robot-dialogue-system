@@ -19,6 +19,7 @@ PICO 内の Unity クライアント（plugin/PicoStoreClient）と UDP 1 ソケ
 「RealtimeDialogue に audio_bridge として渡す」の 2 点だけ（従来どおり）。
 音声は GPT 側 24kHz ↔ 線形補間リサンプル ↔ ワイヤ 22050Hz。
 """
+import collections
 import json
 import os
 import queue
@@ -40,9 +41,13 @@ CLIENT_TIMEOUT = 3.0
 MIC_GAIN = float(os.environ.get("VR_MIC_GAIN", "2.5"))   # PICO マイクは電平低めなので増幅
 # ノイズゲート（ゲイン適用後の int16 RMS。0 で無効）。無音を GPT に流すと
 # Whisper が「Bye」「Thank you」等を幻聴するため、発話時だけ通す
-MIC_GATE = float(os.environ.get("VR_MIC_GATE", "400"))
-GATE_OPEN_FRAMES = 3     # 連続これだけ超えたら開く（~70ms、ノイズスパイク除け）
-GATE_HANG_FRAMES = 25    # 下回ってもこれだけ保持（~580ms、語尾切れ防止）
+# 0 でゲート無効。既定は「適応モード」: 直近の暗騒音レベルを推定し、その
+# 数倍を超えたら開く（マイク電平が機種で大きく違うため固定閾値は危険）
+MIC_GATE = float(os.environ.get("VR_MIC_GATE", "0"))    # >0 で固定閾値（デバッグ用）
+GATE_RATIO = float(os.environ.get("VR_MIC_RATIO", "2.5"))  # 暗騒音の何倍で開くか
+GATE_FLOOR = float(os.environ.get("VR_MIC_FLOOR", "30"))   # 絶対下限（低め = 取りこぼさない側に倒す）
+GATE_OPEN_FRAMES = 2     # 連続これだけ超えたら開く（~46ms、ノイズスパイク除け）
+GATE_HANG_FRAMES = 30    # 下回ってもこれだけ保持（~700ms、語尾切れ防止）
 
 
 def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
@@ -174,6 +179,10 @@ class VRBridge:
         self._gate_above = 0
         self._gate_hang = 0
         self._gate_prebuf = []    # 開門時に遡って流す直前フレーム
+        self._rms_hist = collections.deque(maxlen=130)   # 直近 3 秒の RMS（暗騒音推定）
+        self._rms_peak = 0.0
+        self._rms_med = 0.0
+        self._gate_thresh = 0.0
         self._state_seq = 0       # WorldState 連番（クライアントがロス検出に使う）
         self._last_ack = 0        # 最後に受け取った VrInput.seq（往復遅延の計測用）
         self._tick_count = 0      # tick() 呼び出し回数（= シミュレーション更新レート）
@@ -295,9 +304,20 @@ class VRBridge:
         if MIC_GAIN != 1.0:
             pcm22 = np.clip(pcm22 * MIC_GAIN, -32768, 32767)
         self._mic_frames += 1
+        rms = float(np.sqrt(np.mean(pcm22 * pcm22)))
+        self._rms_hist.append(rms)
+        self._rms_peak = max(self._rms_peak, rms)
+        # 適応閾値: 暗騒音（下位 25%）の GATE_RATIO 倍。固定値指定時はそれを使う
         if MIC_GATE > 0:
-            rms = float(np.sqrt(np.mean(pcm22 * pcm22)))
-            if rms >= MIC_GATE:
+            thresh = MIC_GATE
+        elif len(self._rms_hist) >= 20:
+            floor = float(np.percentile(self._rms_hist, 25))
+            thresh = max(floor * GATE_RATIO, GATE_FLOOR)
+        else:
+            thresh = 0.0            # 起動直後は素通し（取りこぼさない）
+        self._gate_thresh = thresh
+        if thresh > 0:
+            if rms >= thresh:
                 self._gate_above += 1
                 if self._gate_above >= GATE_OPEN_FRAMES and not self._gate_open:
                     self._gate_open = True
@@ -352,10 +372,13 @@ class VRBridge:
             if now - self._last_stat > 5.0:
                 span = now - self._last_stat
                 if self._clients:
+                    lvl = (f"RMS中央{np.median(self._rms_hist):.0f}/ピーク{self._rms_peak:.0f}"
+                           f"/閾値{self._gate_thresh:.0f}" if self._rms_hist else "RMS n/a")
                     print(f"[vr] 5s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
                           f"{self._state_sent / span:.1f}Hz送信 | "
-                          f"mic 受信{self._mic_frames}/通過{self._mic_fwd} / "
+                          f"mic 受信{self._mic_frames}/通過{self._mic_fwd} {lvl} / "
                           f"robot声 {self._voice_frames}f")
+                self._rms_peak = 0.0
                 self._mic_frames = self._mic_fwd = self._voice_frames = 0
                 self._tick_count = self._state_sent = 0
                 self._last_stat = now
