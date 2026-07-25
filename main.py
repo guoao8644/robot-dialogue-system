@@ -102,7 +102,18 @@ def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
         try:
             asyncio.run(client.run())
         except Exception as e:  # noqa: BLE001 — 対話側の失敗を表に出す
-            print(f"\n[dialogue] 異常終了: {e}")
+            msg = str(e)
+            print(f"\n[dialogue] 異常終了: {msg}")
+            # よくある失敗は原因と対処をはっきり出す（エラー文字列だけだと気づきにくい）
+            if "insufficient_quota" in msg:
+                print("  ⚠️  OpenAI アカウントの残高／クォータ不足です。")
+                print("     https://platform.openai.com/settings/organization/billing で"
+                      "クレジットを追加してください（追加後は本プログラムを再起動）。")
+            elif "invalid_api_key" in msg or "401" in msg:
+                print("  ⚠️  API キーが無効です。settings.txt の OPENAI_API_KEY を確認してください。")
+            elif "model" in msg and "not" in msg:
+                print("  ⚠️  モデル名が使えません。settings.txt の MODEL= を確認してください"
+                      "（既定: gpt-realtime）。")
             print("[dialogue] シミュレーションは動作し続けています。--text モードでの動作確認もできます。")
 
     th = threading.Thread(target=runner, daemon=True, name="dialogue")
