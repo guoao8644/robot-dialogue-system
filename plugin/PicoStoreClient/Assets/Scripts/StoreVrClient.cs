@@ -65,7 +65,7 @@ public class StoreVrClient : MonoBehaviour
     // ── 計測（5 秒ごとに logcat へ）: 物体更新レート・損失・往復遅延・描画fps ──
     int inputSeq;
     readonly Dictionary<int, float> sendAt = new Dictionary<int, float>();
-    int lastRxCount, lastStateN, lostStates, gotStates;
+    int lastRxCount, lastStateN, gotStates, winFirstN;
     float statsNext, rttSum, rttMax;
     int rttCount, framesSinceStats;
 
@@ -195,11 +195,15 @@ public class StoreVrClient : MonoBehaviour
             float span = 5f;
             if (statsNext > 0f)
             {
+                // 真のロス = サーバーが送った数(連番の増分) - 実際に届いた数。
+                // 「届いたが次のフレームまでに新しいのが来て上書きされた」分は
+                // ロスではない（常に最新状態を描画するので実害なし）
                 int rx = client.RxCount - lastRxCount;
-                float lossPct = (gotStates + lostStates) > 0 ? 100f * lostStates / (gotStates + lostStates) : 0f;
+                int sentByServer = (winFirstN != 0 && lastStateN > winFirstN) ? lastStateN - winFirstN + 1 : rx;
+                float lossPct = sentByServer > 0 ? 100f * Mathf.Max(0, sentByServer - rx) / sentByServer : 0f;
                 string rtt = rttCount > 0 ? $"{rttSum / rttCount:F0}ms(max {rttMax:F0})" : "n/a";
-                Debug.Log($"[diag] 物体更新 {rx / span:F1}Hz 受信 / {gotStates / span:F1}Hz 適用 / ロス {lossPct:F1}% | " +
-                          $"往復遅延 {rtt} | 描画 {framesSinceStats / span:F1}fps | connected={client.Connected}");
+                Debug.Log($"[diag] 物体更新 {rx / span:F1}Hz 受信 / {gotStates / span:F1}Hz 描画反映 | " +
+                          $"実ロス {lossPct:F1}% | 往復遅延 {rtt} | 描画 {framesSinceStats / span:F1}fps");
                 // 高さの診断: 追跡された生の値と、床からの見かけの高さ
                 InputDevice hd = InputDevices.GetDeviceAtXRNode(XRNode.Head);
                 InputDevice lh = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
@@ -212,7 +216,7 @@ public class StoreVrClient : MonoBehaviour
                           $"XR原点補正 {(xrOrigin != null ? xrOrigin.position.y : 0f):+0.00;-0.00}m");
             }
             lastRxCount = client.RxCount;
-            gotStates = lostStates = rttCount = 0; rttSum = rttMax = 0f; framesSinceStats = 0;
+            gotStates = rttCount = 0; winFirstN = 0; rttSum = rttMax = 0f; framesSinceStats = 0;
             statsNext = Time.realtimeSinceStartup + span;
         }
     }
@@ -223,9 +227,9 @@ public class StoreVrClient : MonoBehaviour
         if (ws == null || ws.bodies == null) return;
         if (!string.IsNullOrEmpty(ws.you)) you = ws.you;
 
-        if (ws.n != 0 && ws.n != lastStateN)          // 新着パケット: 欠番からロスを数える
+        if (ws.n != 0 && ws.n != lastStateN)          // 新しい状態を描画に反映した
         {
-            if (lastStateN != 0 && ws.n > lastStateN) lostStates += ws.n - lastStateN - 1;
+            if (winFirstN == 0) winFirstN = ws.n;
             lastStateN = ws.n;
             gotStates++;
             if (ws.ack != 0 && sendAt.TryGetValue(ws.ack, out float t0))
