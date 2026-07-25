@@ -402,6 +402,10 @@ def main():
         raise
 
     dt = 1.0 / SIM_FPS
+    # macOS の time.sleep は要求より約 4ms 長く眠るため、素朴に sleep すると
+    # 50Hz のはずのループが 41Hz まで落ち、シミュレーションが実時間より
+    # 遅くなる（ロボットがスローモーションになる）。超過分を学習して差し引く
+    sleep_bias = 0.0
     with viewer_ctx as viewer:
         view_ctl.viewer = viewer
         # 起動時はお客様視点（user_eye）。Z キーでフリー視点や他カメラに切り替え可能
@@ -418,7 +422,11 @@ def main():
             viewer.sync()
             rest = dt - (time.perf_counter() - t0)
             if rest > 0:
-                time.sleep(rest)
+                req = max(0.0, rest - sleep_bias)
+                t_sleep = time.perf_counter()
+                time.sleep(req)
+                over = (time.perf_counter() - t_sleep) - req
+                sleep_bias = min(dt * 0.5, 0.9 * sleep_bias + 0.1 * max(0.0, over))
     print("ウィンドウが閉じられました。終了します。")
 
 

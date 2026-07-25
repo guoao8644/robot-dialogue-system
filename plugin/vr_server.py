@@ -47,7 +47,10 @@ MIC_GATE = float(os.environ.get("VR_MIC_GATE", "0"))    # >0 で固定閾値（�
 GATE_RATIO = float(os.environ.get("VR_MIC_RATIO", "2.5"))  # 暗騒音の何倍で開くか
 GATE_FLOOR = float(os.environ.get("VR_MIC_FLOOR", "30"))   # 絶対下限（低め = 取りこぼさない側に倒す）
 GATE_OPEN_FRAMES = 2     # 連続これだけ超えたら開く（~46ms、ノイズスパイク除け）
-GATE_HANG_FRAMES = 30    # 下回ってもこれだけ保持（~700ms、語尾切れ防止）
+# 発話が終わっても 3 秒は送り続ける。GPT のサーバー VAD は「700ms の無音」を
+# 検出して発話終了を判定するため、無音をカットすると永遠に応答が返らない。
+# （無人時の幻聴対策は「ヘッドセットを外すとマイク停止」が主役）
+GATE_HANG_FRAMES = 130   # 43fps × 3s
 
 
 def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
