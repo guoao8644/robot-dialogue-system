@@ -62,6 +62,13 @@ public class StoreVrClient : MonoBehaviour
     bool leftStickEngaged, rightStickEngaged;
     float lastBuzz = -1f;
 
+    // ── 計測（5 秒ごとに logcat へ）: 物体更新レート・損失・往復遅延・描画fps ──
+    int inputSeq;
+    readonly Dictionary<int, float> sendAt = new Dictionary<int, float>();
+    int lastRxCount, lastStateN, lostStates, gotStates;
+    float statsNext, rttSum, rttMax;
+    int rttCount, framesSinceStats;
+
     void Start()
     {
         if (hmdCamera == null) hmdCamera = Camera.main;
@@ -182,8 +189,22 @@ public class StoreVrClient : MonoBehaviour
         CollisionPushback();
         SendInput();
 
-        if (Time.frameCount % 150 == 0)
-            Debug.Log($"[StoreVrClient] connected={client.Connected} server={client.ServerAddress} you={you}");
+        framesSinceStats++;
+        if (Time.realtimeSinceStartup >= statsNext)
+        {
+            float span = 5f;
+            if (statsNext > 0f)
+            {
+                int rx = client.RxCount - lastRxCount;
+                float lossPct = (gotStates + lostStates) > 0 ? 100f * lostStates / (gotStates + lostStates) : 0f;
+                string rtt = rttCount > 0 ? $"{rttSum / rttCount:F0}ms(max {rttMax:F0})" : "n/a";
+                Debug.Log($"[diag] 物体更新 {rx / span:F1}Hz 受信 / {gotStates / span:F1}Hz 適用 / ロス {lossPct:F1}% | " +
+                          $"往復遅延 {rtt} | 描画 {framesSinceStats / span:F1}fps | connected={client.Connected}");
+            }
+            lastRxCount = client.RxCount;
+            gotStates = lostStates = rttCount = 0; rttSum = rttMax = 0f; framesSinceStats = 0;
+            statsNext = Time.realtimeSinceStartup + span;
+        }
     }
 
     void ApplyWorldState()
@@ -191,6 +212,20 @@ public class StoreVrClient : MonoBehaviour
         WorldState ws = client.GetLatest();
         if (ws == null || ws.bodies == null) return;
         if (!string.IsNullOrEmpty(ws.you)) you = ws.you;
+
+        if (ws.n != 0 && ws.n != lastStateN)          // 新着パケット: 欠番からロスを数える
+        {
+            if (lastStateN != 0 && ws.n > lastStateN) lostStates += ws.n - lastStateN - 1;
+            lastStateN = ws.n;
+            gotStates++;
+            if (ws.ack != 0 && sendAt.TryGetValue(ws.ack, out float t0))
+            {
+                float rtt = (Time.realtimeSinceStartup - t0) * 1000f;
+                rttSum += rtt; rttCount++;
+                if (rtt > rttMax) rttMax = rtt;
+                sendAt.Remove(ws.ack);
+            }
+        }
         foreach (BodyT b in ws.bodies)
         {
             if (b == null || b.p == null || b.q == null || string.IsNullOrEmpty(b.n)) continue;
@@ -375,7 +410,10 @@ public class StoreVrClient : MonoBehaviour
     // ユーザー位姿を mj 座標で直接送る: pos = (u.x, u.z, u.y), yaw = atan2(f.z, f.x)
     void SendInput()
     {
-        VrInput inp = new VrInput { device = device, name = device + "-user",
+        inputSeq++;
+        sendAt[inputSeq] = Time.realtimeSinceStartup;
+        if (sendAt.Count > 240) { foreach (var k in new List<int>(sendAt.Keys)) { if (k < inputSeq - 120) sendAt.Remove(k); } }
+        VrInput inp = new VrInput { seq = inputSeq, device = device, name = device + "-user",
                                     present = wasPresent ? 1 : 0, ready = 1 };
         if (hmdCamera != null)
         {

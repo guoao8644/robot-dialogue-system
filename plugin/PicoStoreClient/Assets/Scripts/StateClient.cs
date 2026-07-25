@@ -63,6 +63,9 @@ public class StateClient
         Debug.Log("[StateClient] discovery probes: " + string.Join(", ", probes));
     }
 
+    public int RxCount { get { return rxCount; } }          // 受信した WorldState 総数
+    volatile int rxCount;
+
     public bool Connected { get { return !discovering; } }
     public string ServerAddress { get { return server != null ? server.Address.ToString() : "?"; } }
 
@@ -104,6 +107,7 @@ public class StateClient
                     Debug.Log("[StateClient] discovered server at " + any.Address);
                 }
                 lock (lk) { latest = ws; }
+                rxCount++;
                 Interlocked.Exchange(ref lastRxTicks, DateTime.UtcNow.Ticks);
             }
             catch (Exception)

@@ -54,6 +54,18 @@ def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
     return np.interp(x_out, np.arange(len(pcm)), pcm.astype(np.float32)).astype(np.int16)
 
 
+def _quat_mul_batch(A, B):
+    """(N,4) x (N,4) のクォータニオン積（wxyz）をまとめて計算。"""
+    w0, x0, y0, z0 = A[:, 0], A[:, 1], A[:, 2], A[:, 3]
+    w1, x1, y1, z1 = B[:, 0], B[:, 1], B[:, 2], B[:, 3]
+    return np.column_stack([
+        w0 * w1 - x0 * x1 - y0 * y1 - z0 * z1,
+        w0 * x1 + x0 * w1 + y0 * z1 - z0 * y1,
+        w0 * y1 - x0 * z1 + y0 * w1 + z0 * x1,
+        w0 * z1 + x0 * y1 - y0 * x1 + z0 * w1,
+    ])
+
+
 def _quat_mul(a, b):
     w0, x0, y0, z0 = a
     w1, x1, y1, z1 = b
@@ -129,10 +141,10 @@ class VRBridge:
         scratch = mujoco.MjData(model)
         mujoco.mj_resetData(model, scratch)
         mujoco.mj_forward(model, scratch)
-        self._qrest_conj = {}
-        for b, _ in self._bodies:
-            w, x, y, z = scratch.xquat[b]
-            self._qrest_conj[b] = np.array([w, -x, -y, -z])
+        self._bids = np.array([b for b, _ in self._bodies], dtype=np.int32)
+        self._bnames = [n for _, n in self._bodies]
+        qr = scratch.xquat[self._bids].copy()          # (N,4) rest 姿勢
+        self._qrest_conj = np.column_stack([qr[:, 0], -qr[:, 1], -qr[:, 2], -qr[:, 3]])
 
         # 手マーカー（mocap）: シーンに存在する場合のみ追従させる
         self._hand_mids = {}
@@ -146,7 +158,7 @@ class VRBridge:
         self._pending_hands = {}        # {"l": (x,y,z), "r": (x,y,z)}
         self._hand_seen = {"l": 0.0, "r": 0.0}   # 最終受信時刻
         self._last_user = None          # 直近の (x, y, yaw)
-        self._state_msg = None          # 最新 WorldState (bytes)
+        self._snapshot = None           # (positions, quat deltas) — 送信スレッドが JSON 化
         self._clients = {}              # addr -> last_seen
         self._t0 = time.monotonic()
         self._voice_seq = 0
@@ -162,6 +174,10 @@ class VRBridge:
         self._gate_above = 0
         self._gate_hang = 0
         self._gate_prebuf = []    # 開門時に遡って流す直前フレーム
+        self._state_seq = 0       # WorldState 連番（クライアントがロス検出に使う）
+        self._last_ack = 0        # 最後に受け取った VrInput.seq（往復遅延の計測用）
+        self._tick_count = 0      # tick() 呼び出し回数（= シミュレーション更新レート）
+        self._state_sent = 0
 
     # ── ビューアスレッドから毎フレーム ──
     def tick(self):
@@ -197,17 +213,14 @@ class VRBridge:
                     ux - f[1] * lat + f[0] * 0.1,
                     uy + f[0] * lat + f[1] * 0.1,
                     0.9]
-        bodies = []
-        for b, name in self._bodies:
-            dq = _quat_mul(self.data.xquat[b], self._qrest_conj[b])
-            bodies.append({
-                "n": name,
-                "p": [round(float(v), 4) for v in self.data.xpos[b]],
-                "q": [round(float(v), 4) for v in dq],
-            })
-        msg = {"t": round(time.monotonic() - self._t0, 3),
-               "bodies": bodies, "clients": [], "you": "user"}
-        self._state_msg = json.dumps(msg).encode()
+        # 姿勢は numpy でまとめて計算するだけ（JSON 化は送信スレッドが行う）。
+        # ビューアスレッドで json.dumps すると GIL を長く握り、送信レートが
+        # 50Hz → 41Hz まで落ちていた
+        p_all = self.data.xpos[self._bids]
+        q_all = self.data.xquat[self._bids]
+        dq = _quat_mul_batch(q_all, self._qrest_conj)
+        self._snapshot = (np.round(p_all, 4).tolist(), np.round(dq, 4).tolist())
+        self._tick_count += 1
 
     # ── サーバー ──
     def start(self):
@@ -248,6 +261,9 @@ class VRBridge:
                 ev = json.loads(data.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
+            seq = ev.get("seq")
+            if seq:
+                self._last_ack = int(seq)
             head = ev.get("head") or {}
             pos = head.get("pos")
             if pos and len(pos) >= 2:
@@ -308,22 +324,51 @@ class VRBridge:
         self._mic_fwd += 1
 
     def _state_loop(self):
+        # 締切ベース + sleep 誤差の自動補正。macOS の time.sleep(20ms) は実測
+        # 24ms 眠るため（固定 4ms 超過）、そのままでは 50Hz が 41Hz に落ちる。
+        # 超過分を EMA で学習して要求時間から差し引く（CPU 空転なしで 50Hz 達成）
+        period = 1.0 / STATE_HZ
+        next_send = time.monotonic()
+        sleep_bias = 0.0
         while True:
-            msg = self._state_msg
-            if msg:
-                for addr in self._alive_clients():
+            snap = self._snapshot
+            clients = self._alive_clients()
+            if snap is not None and clients:
+                pos, quat = snap
+                self._state_seq += 1        # 送信ごとの連番 = クライアントのロス検出が正確になる
+                msg = json.dumps({
+                    "t": round(time.monotonic() - self._t0, 3),
+                    "n": self._state_seq, "ack": self._last_ack,
+                    "bodies": [{"n": nm, "p": p, "q": q}
+                               for nm, p, q in zip(self._bnames, pos, quat)],
+                    "clients": [], "you": "user"}).encode()
+                for addr in clients:
                     try:
                         self._sock.sendto(msg, addr)
+                        self._state_sent += 1
                     except OSError:
                         pass
             now = time.monotonic()
             if now - self._last_stat > 5.0:
-                if self._mic_frames or self._voice_frames:
-                    print(f"[vr] audio 5s: mic 受信{self._mic_frames}/通過{self._mic_fwd} / "
-                          f"robot声 {self._voice_frames} frames")
+                span = now - self._last_stat
+                if self._clients:
+                    print(f"[vr] 5s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
+                          f"{self._state_sent / span:.1f}Hz送信 | "
+                          f"mic 受信{self._mic_frames}/通過{self._mic_fwd} / "
+                          f"robot声 {self._voice_frames}f")
                 self._mic_frames = self._mic_fwd = self._voice_frames = 0
+                self._tick_count = self._state_sent = 0
                 self._last_stat = now
-            time.sleep(1.0 / STATE_HZ)
+            next_send += period
+            delay = next_send - time.monotonic()
+            if delay > 0:
+                req = max(0.0, delay - sleep_bias)
+                t_sleep = time.monotonic()
+                time.sleep(req)
+                over = (time.monotonic() - t_sleep) - req
+                sleep_bias = min(period * 0.5, 0.9 * sleep_bias + 0.1 * max(0.0, over))
+            else:
+                next_send = time.monotonic()      # 大幅に遅れたら位相を取り直す
 
     def _voice_loop(self):
         # GPT は音声を実時間よりずっと速く生成する。そのまま送るとクライアントの

@@ -9,7 +9,10 @@ using System;
     public float gaitph; public float gaitamp;   // server-authoritative walk gait (phase, 0..1 amplitude)
     public int lgest; public int rgest;           // hand gesture: 0=relax, 1=point (trigger), 2=fist (grip)
 }
-[Serializable] public class WorldState { public float t; public BodyT[] bodies; public ClientInfo[] clients; public string you; }
+[Serializable] public class WorldState { public float t; public BodyT[] bodies; public ClientInfo[] clients; public string you;
+    public int n;      // サーバー側の連番（欠番 = パケットロス）
+    public int ack;    // サーバーが最後に受け取った VrInput.seq（往復遅延の計測用）
+}
 
 // ---- server -> client : spatial voice frame (binary on the wire; this is the decoded form) ----
 public class AudioFrame { public string src; public int seq; public short[] pcm; }   // src="robot"/slot; seq for dedup; pcm=int16@22050
@@ -18,6 +21,7 @@ public class AudioFrame { public string src; public int seq; public short[] pcm;
 [Serializable] public class HeadPose { public float[] pos = new float[3]; public float yaw; public float pitch; }
 [Serializable] public class HandPose { public float[] pos = new float[3]; public float[] rot = new float[4]; public int ok; public int gest; }   // rot = mj-frame quat [w,x,y,z]; ok=1 when tracked; gest 0=relax/1=point/2=fist
 [Serializable] public class VrInput {
+    public int seq;                          // 遅延計測用の連番
     public string device;
     public string name;
     public int present = 1;                  // 1 while the headset is worn; 0 when doffed -> server hides the avatar
