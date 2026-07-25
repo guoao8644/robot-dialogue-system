@@ -284,10 +284,11 @@ public static class StoreClientSetup
         cam.targetTexture = rt;
 
         (string, Vector3, Vector3)[] shots = {
-            ("user_view",  new Vector3(1.8f, 1.15f, 0f),  new Vector3(0f, 1.0f, 0f)),
+            ("user_view",  new Vector3(0f, 1.35f, 0.4f),  new Vector3(0f, 1.0f, 4f)),
             ("overview",   new Vector3(4.5f, 4.5f, -3f),  new Vector3(0f, 0.6f, 4f)),
             ("shelf_view", new Vector3(0.2f, 1.3f, 3.0f), new Vector3(1.9f, 0.9f, 3.3f)),
             ("register",   new Vector3(1.0f, 1.4f, 5.2f), new Vector3(0.6f, 0.8f, 7.8f)),
+            ("side",       new Vector3(6.5f, 2.2f, 1.2f), new Vector3(0f, 0.8f, 3.5f)),
         };
         Directory.CreateDirectory("Previews");
         foreach (var (name, pos, look) in shots)

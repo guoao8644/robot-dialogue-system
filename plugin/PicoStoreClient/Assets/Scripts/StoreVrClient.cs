@@ -200,6 +200,16 @@ public class StoreVrClient : MonoBehaviour
                 string rtt = rttCount > 0 ? $"{rttSum / rttCount:F0}ms(max {rttMax:F0})" : "n/a";
                 Debug.Log($"[diag] 物体更新 {rx / span:F1}Hz 受信 / {gotStates / span:F1}Hz 適用 / ロス {lossPct:F1}% | " +
                           $"往復遅延 {rtt} | 描画 {framesSinceStats / span:F1}fps | connected={client.Connected}");
+                // 高さの診断: 追跡された生の値と、床からの見かけの高さ
+                InputDevice hd = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+                InputDevice lh = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+                hd.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hp);
+                Vector3 lp = Vector3.zero;
+                bool lhOk = lh.isValid && lh.TryGetFeatureValue(CommonUsages.devicePosition, out lp);
+                Debug.Log($"[diag2] 生の高さ 頭{hp.y:F2}m 左手{lp.y:F2}m(追跡{lhOk}) | " +
+                          $"床からの高さ 頭{(hmdCamera != null ? hmdCamera.transform.position.y : 0f):F2}m " +
+                          $"左手{(handL != null ? handL.position.y : 0f):F2}m | " +
+                          $"XR原点補正 {(xrOrigin != null ? xrOrigin.position.y : 0f):+0.00;-0.00}m");
             }
             lastRxCount = client.RxCount;
             gotStates = lostStates = rttCount = 0; rttSum = rttMax = 0f; framesSinceStats = 0;
