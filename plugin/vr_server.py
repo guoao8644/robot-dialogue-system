@@ -182,6 +182,9 @@ class VRBridge:
         self._gate_above = 0
         self._gate_hang = 0
         self._gate_prebuf = []    # 開門時に遡って流す直前フレーム
+        # 対話（GPT）の接続状態を返す関数。main.py が設定する。
+        # マイクが届いていても GPT 未接続なら喋らないので、統計行に必ず出す
+        self.dialogue_status = None
         self._rms_hist = collections.deque(maxlen=130)   # 直近 3 秒の RMS（暗騒音推定）
         self._rms_peak = 0.0
         self._rms_med = 0.0
@@ -377,10 +380,16 @@ class VRBridge:
                 if self._clients:
                     lvl = (f"RMS中央{np.median(self._rms_hist):.0f}/ピーク{self._rms_peak:.0f}"
                            f"/閾値{self._gate_thresh:.0f}" if self._rms_hist else "RMS n/a")
+                    gpt = ""
+                    if self.dialogue_status is not None:
+                        try:
+                            gpt = " | GPT " + self.dialogue_status()
+                        except Exception:
+                            gpt = ""
                     print(f"[vr] 5s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
                           f"{self._state_sent / span:.1f}Hz送信 | "
                           f"mic 受信{self._mic_frames}/通過{self._mic_fwd} {lvl} / "
-                          f"robot声 {self._voice_frames}f")
+                          f"robot声 {self._voice_frames}f{gpt}")
                 self._rms_peak = 0.0
                 self._mic_frames = self._mic_fwd = self._voice_frames = 0
                 self._tick_count = self._state_sent = 0

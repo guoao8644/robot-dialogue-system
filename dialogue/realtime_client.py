@@ -372,6 +372,11 @@ class RealtimeDialogue:
             t = ev.get("type", "")
 
             if t == "session.created":
+                try:
+                    import main as _m
+                    _m.DIALOGUE_STATE["text"] = "接続済み"
+                except Exception:
+                    pass
                 print(f"[realtime] セッション確立 model={ev.get('session', {}).get('model', '?')}")
                 if self.allow_barge_in:
                     print("🎤 話しかけてください（話し始めるとロボットの発話は中断されます）\n")

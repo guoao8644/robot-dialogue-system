@@ -84,6 +84,9 @@ def load_scene(name):
     return xml, cfg
 
 
+DIALOGUE_STATE = {"text": "接続中…"}    # VR 統計行に出す対話の状態
+
+
 def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
     from dialogue.realtime_client import RealtimeDialogue
 
@@ -100,9 +103,14 @@ def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
 
     def runner():
         try:
+            DIALOGUE_STATE["text"] = "接続中…"
             asyncio.run(client.run())
+            DIALOGUE_STATE["text"] = "切断"
         except Exception as e:  # noqa: BLE001 — 対話側の失敗を表に出す
             msg = str(e)
+            DIALOGUE_STATE["text"] = ("残高不足で停止" if "insufficient_quota" in msg
+                                      else "APIキー無効で停止" if ("invalid_api_key" in msg or "401" in msg)
+                                      else "停止")
             print(f"\n[dialogue] 異常終了: {msg}")
             # よくある失敗は原因と対処をはっきり出す（エラー文字列だけだと気づきにくい）
             if "insufficient_quota" in msg:
@@ -381,6 +389,7 @@ def main():
         from plugin.vr_server import VRBridge
         vr_bridge = VRBridge(model, data, user_mid=user_ctl.mid,
                              port=int(os.environ.get("VR_PORT", "9101")))
+        vr_bridge.dialogue_status = lambda: DIALOGUE_STATE["text"]
         vr_bridge.start()
 
     if args.text:
