@@ -216,9 +216,11 @@ class VRBridge:
             if mid is None:
                 continue
             if side in hands:
-                hpos = hands[side]
-                self.data.mocap_pos[mid] = [hpos[0], hpos[1],
-                                            min(2.2, max(0.1, hpos[2]))]
+                hx, hy, hz, hq = hands[side]
+                self.data.mocap_pos[mid] = [hx, hy, min(2.2, max(0.1, hz))]
+                n = float(np.linalg.norm(hq))
+                if n > 1e-6:
+                    self.data.mocap_quat[mid] = [v / n for v in hq]
             elif now - seen[side] > 0.5 and self._last_user is not None:
                 # コントローラー未トラッキング: ユーザーの脇に追従させる
                 ux, uy, uyaw = self._last_user
@@ -228,6 +230,9 @@ class VRBridge:
                     ux - f[1] * lat + f[0] * 0.1,
                     uy + f[0] * lat + f[1] * 0.1,
                     0.9]
+                # 未トラッキング時はユーザーの向きに合わせて構える
+                self.data.mocap_quat[mid] = [np.cos(uyaw / 2 - np.pi / 4), 0.0, 0.0,
+                                             np.sin(uyaw / 2 - np.pi / 4)]
         # 姿勢は numpy でまとめて計算するだけ（JSON 化は送信スレッドが行う）。
         # ビューアスレッドで json.dumps すると GIL を長く握り、送信レートが
         # 50Hz → 41Hz まで落ちていた
@@ -289,9 +294,12 @@ class VRBridge:
                 hand = ev.get("left" if side == "l" else "right") or {}
                 hpos = hand.get("pos")
                 if hand.get("ok") and hpos and len(hpos) >= 3:
+                    hrot = hand.get("rot")
+                    quat = ([float(v) for v in hrot] if hrot and len(hrot) == 4
+                            else [1.0, 0.0, 0.0, 0.0])
                     with self._lock:
                         self._pending_hands[side] = (
-                            float(hpos[0]), float(hpos[1]), float(hpos[2]))
+                            float(hpos[0]), float(hpos[1]), float(hpos[2]), quat)
                         self._hand_seen[side] = time.monotonic()
 
     def _on_mic(self, d: bytes):

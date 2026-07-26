@@ -450,6 +450,12 @@ public class StoreVrClient : MonoBehaviour
         {
             Vector3 w = camOffset != null ? camOffset.TransformPoint(p) : p;
             hp.pos = new float[] { w.x, w.z, w.y };
+            // 姿勢も送る（デスクトップ側でコントローラー形状を正しい向きで描くため）
+            if (dev.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r))
+            {
+                Quaternion wr = camOffset != null ? camOffset.rotation * r : r;
+                hp.rot = CoordConvert.UnityToMjQuat(wr);
+            }
             hp.ok = 1;
         }
         else hp.ok = 0;
