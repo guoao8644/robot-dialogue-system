@@ -96,12 +96,15 @@ def build_tools(locations):
 class RealtimeDialogue:
     def __init__(self, controller, system_prompt, model=None, voice=None,
                  api_key=None, mic_device=None, out_device=None,
-                 allow_barge_in=False, audio_bridge=None):
+                 allow_barge_in=False, audio_bridge=None, status_cb=None):
         self.controller = controller
         self.system_prompt = system_prompt
-        # VR プラグイン使用時は sounddevice の代わりに audio_bridge 経由で
-        # 音声を入出力する（plugin/vr_server.py の AudioBridge）
+        # 音声入出力の差し替え口（省略時は sounddevice でローカルの
+        # マイク／スピーカーを使う）。VR プラグインはここに AudioBridge を渡す。
+        #   必要なメソッド: mic_q(Queue) / play(bytes) / speaking() / clear()
         self.audio_bridge = audio_bridge
+        # 接続状態の通知先（任意）。VR プラグインが統計行に表示する
+        self.status_cb = status_cb or (lambda text: None)
         # settings.txt では MODEL= / VOICE= の短い名前で設定できる
         self.model = (model or os.environ.get("MODEL")
                       or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"))
@@ -372,11 +375,7 @@ class RealtimeDialogue:
             t = ev.get("type", "")
 
             if t == "session.created":
-                try:
-                    import main as _m
-                    _m.DIALOGUE_STATE["text"] = "接続済み"
-                except Exception:
-                    pass
+                self.status_cb("接続済み")
                 print(f"[realtime] セッション確立 model={ev.get('session', {}).get('model', '?')}")
                 if self.allow_barge_in:
                     print("🎤 話しかけてください（話し始めるとロボットの発話は中断されます）\n")

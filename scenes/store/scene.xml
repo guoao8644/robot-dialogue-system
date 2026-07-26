@@ -100,31 +100,31 @@
       <geom type="capsule" fromto="0 -0.075 0.00 0 -0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
       <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0  0.139 0 0.990" fovy="70"/>
     </body>
-    <!-- VR コントローラーの位置マーカー（左=青 / 右=オレンジ。VR 接続時に実位置へ追従、
-         トラッキングが無いときはユーザーの脇に追従） -->
+    <!-- VR コントローラー（既定は非表示 = alpha 0。plugin/ が VR 起動時にだけ
+         表示し、同時に人形を隠す。VR を使わない場合はこのボディは見えない） -->
     <body name="user_lhand" mocap="true" pos="1.65 0.25 0.9">
       <!-- PICO 4 Ultra 風コントローラー（VR 内の実物モデルと同じ向き: 前方 +y / 上 +z）
            左右はサムスティック部の色で識別 -->
       <geom type="ellipsoid" pos="0 0.015 0.004" size="0.027 0.044 0.016"
-            rgba="0.22 0.22 0.25 1" contype="0" conaffinity="0"/>
+            rgba="0.22 0.22 0.25 0" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 -0.008 -0.008  0 -0.032 -0.088" size="0.017"
-            rgba="0.18 0.18 0.20 1" contype="0" conaffinity="0"/>
+            rgba="0.18 0.18 0.20 0" contype="0" conaffinity="0"/>
       <geom type="box" pos="0 0.040 -0.014" size="0.011 0.012 0.009"
-            rgba="0.32 0.32 0.35 1" contype="0" conaffinity="0"/>
+            rgba="0.32 0.32 0.35 0" contype="0" conaffinity="0"/>
       <geom type="cylinder" fromto="0 0.004 0.017  0 0.004 0.023" size="0.011"
-            rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+            rgba="0.25 0.55 0.95 0" contype="0" conaffinity="0"/>
     </body>
     <body name="user_rhand" mocap="true" pos="1.65 -0.25 0.9">
       <!-- PICO 4 Ultra 風コントローラー（VR 内の実物モデルと同じ向き: 前方 +y / 上 +z）
            左右はサムスティック部の色で識別 -->
       <geom type="ellipsoid" pos="0 0.015 0.004" size="0.027 0.044 0.016"
-            rgba="0.22 0.22 0.25 1" contype="0" conaffinity="0"/>
+            rgba="0.22 0.22 0.25 0" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 -0.008 -0.008  0 -0.032 -0.088" size="0.017"
-            rgba="0.18 0.18 0.20 1" contype="0" conaffinity="0"/>
+            rgba="0.18 0.18 0.20 0" contype="0" conaffinity="0"/>
       <geom type="box" pos="0 0.040 -0.014" size="0.011 0.012 0.009"
-            rgba="0.32 0.32 0.35 1" contype="0" conaffinity="0"/>
+            rgba="0.32 0.32 0.35 0" contype="0" conaffinity="0"/>
       <geom type="cylinder" fromto="0 0.004 0.017  0 0.004 0.023" size="0.011"
-            rgba="0.95 0.50 0.20 1" contype="0" conaffinity="0"/>
+            rgba="0.95 0.50 0.20 0" contype="0" conaffinity="0"/>
     </body>
   </worldbody>
 </mujoco>

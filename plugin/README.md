@@ -118,6 +118,49 @@ cp plugin/scene_geoms.json plugin/PicoStoreClient/Assets/Models/
 出力: `plugin/PicoStoreClient/Builds/RobotStoreVR.apk`
 （パッケージ名 com.demo.robotstorevr — AquariumVR とは別アプリとして共存できます）
 
+## 本体プログラムとの結合点（他のコードへ移植するとき）
+
+VR 機能は plugin/ に閉じており、本体側の変更は**下の 4 か所だけ**です。
+`--vr` を付けずに起動した場合、plugin は import すらされません。
+
+```python
+# main.py
+
+# ① 引数（1 行）
+p.add_argument("--vr", action="store_true", help="PICO VR ブリッジを起動")
+
+# ② 起動時（3 行）— VR 指定時のみ plugin を読み込む
+vr_bridge = None
+if args.vr or os.environ.get("VR", "").lower() in ("1", "true", "on"):
+    import plugin
+    vr_bridge = plugin.attach(model, data)
+
+# ③ 対話クライアントへ音声入出力と状態通知を渡す（2 行）
+RealtimeDialogue(...,
+                 audio_bridge=vr_bridge.audio if vr_bridge else None,
+                 status_cb=vr_bridge.set_status if vr_bridge else None)
+
+# ④ ビューアの毎フレーム（2 行）
+if vr_bridge is not None:
+    vr_bridge.tick()
+```
+
+対話クライアント側（`dialogue/realtime_client.py`）は VR を知りません。
+汎用の差し替え口を 2 つ持つだけです:
+
+- `audio_bridge` … 省略時は sounddevice（ローカルのマイク／スピーカー）。
+  渡す場合は `mic_q(Queue) / play(bytes) / speaking() / clear()` を実装した任意の
+  オブジェクトでよい
+- `status_cb` … 接続状態を文字列で通知するコールバック（省略可）
+
+シーン側は `scenes/<名前>/scene.xml` に mocap ボディ
+`user_lhand` / `user_rhand` を置くだけです（**既定は alpha 0 で非表示**なので、
+VR を使わない構成でも見た目に影響しません。plugin.attach() が VR 起動時にだけ
+表示に切り替え、同時に人形を隠します）。
+
+`robot_sim/`（動作再生・歩行）と `dialogue/prompts.py` は VR 対応で
+**一切変更していません**。
+
 ## ファイル構成
 
 ```

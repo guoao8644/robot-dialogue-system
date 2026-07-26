@@ -181,9 +181,9 @@ class VRBridge:
         self._gate_above = 0
         self._gate_hang = 0
         self._gate_prebuf = []    # 開門時に遡って流す直前フレーム
-        # 対話（GPT）の接続状態を返す関数。main.py が設定する。
-        # マイクが届いていても GPT 未接続なら喋らないので、統計行に必ず出す
-        self.dialogue_status = None
+        # 対話（GPT）の接続状態。RealtimeDialogue から set_status() で通知される
+        # （マイクが届いていても GPT 未接続なら喋らないので統計行に必ず出す）
+        self._status = "未接続" 
         self._rms_hist = collections.deque(maxlen=130)   # 直近 3 秒の RMS（暗騒音推定）
         self._rms_peak = 0.0
         self._rms_med = 0.0
@@ -192,6 +192,10 @@ class VRBridge:
         self._last_ack = 0        # 最後に受け取った VrInput.seq（往復遅延の計測用）
         self._tick_count = 0      # tick() 呼び出し回数（= シミュレーション更新レート）
         self._state_sent = 0
+
+    def set_status(self, text):
+        """対話側から接続状態を通知してもらう（統計行に出す）。"""
+        self._status = text
 
     # ── ビューアスレッドから毎フレーム ──
     def tick(self):
@@ -387,12 +391,7 @@ class VRBridge:
                 if self._clients:
                     lvl = (f"RMS中央{np.median(self._rms_hist):.0f}/ピーク{self._rms_peak:.0f}"
                            f"/閾値{self._gate_thresh:.0f}" if self._rms_hist else "RMS n/a")
-                    gpt = ""
-                    if self.dialogue_status is not None:
-                        try:
-                            gpt = " | GPT " + self.dialogue_status()
-                        except Exception:
-                            gpt = ""
+                    gpt = " | GPT " + self._status
                     print(f"[vr] 5s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
                           f"{self._state_sent / span:.1f}Hz送信 | "
                           f"mic 受信{self._mic_frames}/通過{self._mic_fwd} {lvl} / "

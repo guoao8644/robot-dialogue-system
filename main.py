@@ -84,10 +84,8 @@ def load_scene(name):
     return xml, cfg
 
 
-DIALOGUE_STATE = {"text": "接続中…"}    # VR 統計行に出す対話の状態
-
-
-def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
+def start_dialogue_thread(controller, system_prompt, args,
+                          audio_bridge=None, status_cb=None):
     from dialogue.realtime_client import RealtimeDialogue
 
     client = RealtimeDialogue(
@@ -99,18 +97,18 @@ def start_dialogue_thread(controller, system_prompt, args, audio_bridge=None):
         out_device=args.out_device,
         allow_barge_in=args.barge_in,
         audio_bridge=audio_bridge,
+        status_cb=status_cb,
     )
 
     def runner():
         try:
-            DIALOGUE_STATE["text"] = "接続中…"
             asyncio.run(client.run())
-            DIALOGUE_STATE["text"] = "切断"
+            client.status_cb("切断")
         except Exception as e:  # noqa: BLE001 — 対話側の失敗を表に出す
             msg = str(e)
-            DIALOGUE_STATE["text"] = ("残高不足で停止" if "insufficient_quota" in msg
-                                      else "APIキー無効で停止" if ("invalid_api_key" in msg or "401" in msg)
-                                      else "停止")
+            client.status_cb("残高不足で停止" if "insufficient_quota" in msg
+                             else "APIキー無効で停止" if ("invalid_api_key" in msg or "401" in msg)
+                             else "停止")
             print(f"\n[dialogue] 異常終了: {msg}")
             # よくある失敗は原因と対処をはっきり出す（エラー文字列だけだと気づきにくい）
             if "insufficient_quota" in msg:
@@ -191,24 +189,6 @@ def list_audio_devices():
     import sounddevice as sd
 
     print(sd.query_devices())
-
-
-def apply_avatar_visibility(model, vr_enabled):
-    """モードに応じてアバターの見せ方を切り替える。
-
-    VR モード   : 人形を隠し、コントローラー 2 本だけ表示（実際の手の位置）
-    非 VR モード: 人形を表示し、コントローラーを隠す（矢印キーで操作）
-    """
-    hide = ("user",) if vr_enabled else ("user_lhand", "user_rhand")
-    for bname in hide:
-        bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
-        if bid < 0:
-            continue
-        for g in range(model.ngeom):
-            if model.geom_bodyid[g] == bid:
-                model.geom_rgba[g][3] = 0.0        # 完全透明 = 非表示
-    print("[view] " + ("VR モード: コントローラーのみ表示"
-                       if vr_enabled else "人形を表示（矢印キーで操作）"))
 
 
 class UserModelControl:
@@ -396,21 +376,18 @@ def main():
     controller.write_qpos(data.qpos)
     mujoco.mj_forward(model, data)
 
-    apply_avatar_visibility(model, vr_enabled)
     user_ctl = UserModelControl(
         model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
     view_ctl = ViewControl(
         model, free_cam=getattr(scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25)))
 
-    # ── VR プラグイン（任意）: --vr または settings.txt の VR=1 で挂載 ──
+    # ── VR プラグイン（任意・plugin/ に分離）──────────────────
+    # --vr または settings.txt の VR=1 のときだけ読み込む
     vr_bridge = None
-    vr_enabled = args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on")
-    if vr_enabled:
-        from plugin.vr_server import VRBridge
-        vr_bridge = VRBridge(model, data, user_mid=user_ctl.mid,
-                             port=int(os.environ.get("VR_PORT", "9101")))
-        vr_bridge.dialogue_status = lambda: DIALOGUE_STATE["text"]
-        vr_bridge.start()
+    if args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on"):
+        import plugin
+        vr_bridge = plugin.attach(model, data)
+    # ────────────────────────────────────────────────────────
 
     if args.text:
         start_text_thread(controller)
@@ -423,7 +400,8 @@ def main():
         from dialogue.prompts import build_system_prompt
         system_prompt = build_system_prompt(scene_cfg.LOCATIONS)
         start_dialogue_thread(controller, system_prompt, args,
-                              audio_bridge=vr_bridge.audio if vr_bridge else None)
+                              audio_bridge=vr_bridge.audio if vr_bridge else None,
+                              status_cb=vr_bridge.set_status if vr_bridge else None)
 
     def on_key(keycode):
         if not view_ctl.key_callback(keycode):
