@@ -160,20 +160,6 @@ class VRBridge:
             bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
             if bid >= 0 and model.body_mocapid[bid] >= 0:
                 self._hand_mids[side] = int(model.body_mocapid[bid])
-        # 腕セグメント（肩→肘→手 の 2 節 IK で配置し、手がコントローラーを握る）
-        self._arm_mids = {}
-        self._arm_gids = {}
-        for key, bname in (("lu", "user_lupper"), ("lf", "user_lfore"),
-                           ("ru", "user_rupper"), ("rf", "user_rfore")):
-            bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
-            if bid >= 0 and model.body_mocapid[bid] >= 0:
-                self._arm_mids[key] = int(model.body_mocapid[bid])
-                # このボディのカプセル geom（size[1] = 半長。届かない時に伸ばす）
-                for g in range(model.ngeom):
-                    if model.geom_bodyid[g] == bid:
-                        self._arm_gids[key] = g
-                        break
-
         self._lock = threading.Lock()
         self._pending_pose = None       # (x, y, yaw) mj 座標
         self._pending_hands = {}        # {"l": (x,y,z), "r": (x,y,z)}
@@ -246,8 +232,6 @@ class VRBridge:
                 # 未トラッキング時はユーザーの向きに合わせて構える
                 self.data.mocap_quat[mid] = [np.cos(uyaw / 2 - np.pi / 4), 0.0, 0.0,
                                              np.sin(uyaw / 2 - np.pi / 4)]
-        self._place_arms()
-
         # 姿勢は numpy でまとめて計算するだけ（JSON 化は送信スレッドが行う）。
         # ビューアスレッドで json.dumps すると GIL を長く握り、送信レートが
         # 50Hz → 41Hz まで落ちていた
@@ -256,88 +240,6 @@ class VRBridge:
         dq = _quat_mul_batch(q_all, self._qrest_conj)
         self._snapshot = (np.round(p_all, 4).tolist(), np.round(dq, 4).tolist())
         self._tick_count += 1
-
-    # 腕の寸法（scene.xml のカプセル長と一致させること）
-    L_UPPER, L_FORE = 0.25, 0.22
-    SHOULDER_LOCAL = (0.0, 0.13, 0.34)     # user ボディ原点からの肩オフセット
-    USER_Z = 0.65                          # user ボディ原点の高さ
-
-    def _place_arms(self):
-        """肩→手 の 2 節 IK で腕セグメントを配置する（手はコントローラー位置）。"""
-        if not self._arm_mids:
-            return
-        if self._last_user is None and self.user_mid >= 0:
-            # VR 未接続でも人形の現在位置から腕を配置する（宙に浮かせない）
-            up = self.data.mocap_pos[self.user_mid]
-            uq = self.data.mocap_quat[self.user_mid]
-            self._last_user = (float(up[0]), float(up[1]),
-                               2.0 * float(np.arctan2(uq[3], uq[0])))
-        if self._last_user is None:
-            return
-        ux, uy, uyaw = self._last_user
-        cy, sy = np.cos(uyaw), np.sin(uyaw)
-        for side, (uk, fk) in (("l", ("lu", "lf")), ("r", ("ru", "rf"))):
-            hmid = self._hand_mids.get(side)
-            umid, fmid = self._arm_mids.get(uk), self._arm_mids.get(fk)
-            if hmid is None or umid is None or fmid is None:
-                continue
-            # 肩（ワールド）: ローカル +y = 左
-            lx, ly, lz = self.SHOULDER_LOCAL
-            ly = ly if side == "l" else -ly
-            S = np.array([ux + cy * lx - sy * ly, uy + sy * lx + cy * ly,
-                          self.USER_Z + lz])
-            H = np.array(self.data.mocap_pos[hmid], dtype=float)
-            # 人形は 1.27m と小柄だが、コントローラー位置は実寸で届く範囲が広い。
-            # 届かないときは腕を比例して伸ばし、手が必ずコントローラーを握る
-            dist = float(np.linalg.norm(H - S))
-            reach = self.L_UPPER + self.L_FORE
-            k = max(1.0, dist / (reach - 1e-3))
-            l1, l2 = self.L_UPPER * k, self.L_FORE * k
-            E = self._elbow(S, H, l1, l2)
-            self._place_segment(umid, S, E, self._arm_gids.get(uk))
-            self._place_segment(fmid, E, H, self._arm_gids.get(fk))
-
-    def _elbow(self, S, H, L1=None, L2=None):
-        """2 節 IK: 肩 S と手 H から肘位置を求める（肘は下向きに逃がす）。"""
-        L1 = self.L_UPPER if L1 is None else L1
-        L2 = self.L_FORE if L2 is None else L2
-        v = H - S
-        dist = float(np.linalg.norm(v))
-        dist = min(max(dist, abs(L1 - L2) + 1e-3), L1 + L2 - 1e-3)
-        u = v / (np.linalg.norm(v) + 1e-9)
-        a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist)
-        h = float(np.sqrt(max(0.0, L1 * L1 - a * a)))
-        down = np.array([0.0, 0.0, -1.0])
-        perp = down - np.dot(down, u) * u          # 肘を下に逃がす方向
-        n = float(np.linalg.norm(perp))
-        if n < 1e-6:                                # 腕が真下 → 任意の水平方向
-            perp = np.array([1.0, 0.0, 0.0]) - u[0] * u
-            n = float(np.linalg.norm(perp)) + 1e-9
-        return S + a * u + h * (perp / n)
-
-    def _place_segment(self, mid, A, B, gid=None):
-        """カプセル（ローカル +z 方向）を線分 A→B に合わせる。"""
-        v = B - A
-        n = float(np.linalg.norm(v))
-        if n < 1e-6:
-            return
-        u = v / n
-        self.data.mocap_pos[mid] = (A + B) / 2.0
-        if gid is not None:                      # カプセル半長を線分に合わせる
-            self.model.geom_size[gid][1] = n / 2.0
-        # ローカル +z を u に向ける最短回転
-        z = np.array([0.0, 0.0, 1.0])
-        d = float(np.dot(z, u))
-        if d > 0.999999:
-            q = np.array([1.0, 0.0, 0.0, 0.0])
-        elif d < -0.999999:
-            q = np.array([0.0, 1.0, 0.0, 0.0])      # 180° 回転（x 軸まわり）
-        else:
-            axis = np.cross(z, u)
-            s_ = float(np.sqrt((1 + d) * 2))
-            q = np.array([s_ * 0.5, axis[0] / s_, axis[1] / s_, axis[2] / s_])
-            q /= np.linalg.norm(q)
-        self.data.mocap_quat[mid] = q
 
     # ── サーバー ──
     def start(self):

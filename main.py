@@ -193,6 +193,24 @@ def list_audio_devices():
     print(sd.query_devices())
 
 
+def apply_avatar_visibility(model, vr_enabled):
+    """モードに応じてアバターの見せ方を切り替える。
+
+    VR モード   : 人形を隠し、コントローラー 2 本だけ表示（実際の手の位置）
+    非 VR モード: 人形を表示し、コントローラーを隠す（矢印キーで操作）
+    """
+    hide = ("user",) if vr_enabled else ("user_lhand", "user_rhand")
+    for bname in hide:
+        bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
+        if bid < 0:
+            continue
+        for g in range(model.ngeom):
+            if model.geom_bodyid[g] == bid:
+                model.geom_rgba[g][3] = 0.0        # 完全透明 = 非表示
+    print("[view] " + ("VR モード: コントローラーのみ表示"
+                       if vr_enabled else "人形を表示（矢印キーで操作）"))
+
+
 class UserModelControl:
     """矢印キーで人間モデル（mocap body "user"）を移動・旋回させる。
 
@@ -378,6 +396,7 @@ def main():
     controller.write_qpos(data.qpos)
     mujoco.mj_forward(model, data)
 
+    apply_avatar_visibility(model, vr_enabled)
     user_ctl = UserModelControl(
         model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
     view_ctl = ViewControl(
@@ -385,7 +404,8 @@ def main():
 
     # ── VR プラグイン（任意）: --vr または settings.txt の VR=1 で挂載 ──
     vr_bridge = None
-    if args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on"):
+    vr_enabled = args.vr or os.environ.get("VR", "").strip().lower() in ("1", "true", "on")
+    if vr_enabled:
         from plugin.vr_server import VRBridge
         vr_bridge = VRBridge(model, data, user_mid=user_ctl.mid,
                              port=int(os.environ.get("VR_PORT", "9101")))

@@ -94,26 +94,14 @@
       <geom type="sphere" size="0.025" pos="0.10 -0.04 0.535" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 0 0.37 0 0 0.42" size="0.035" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 0 0.37 0 0 0.02" size="0.095" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0  0.13 0.34 0  0.15 -0.13" size="0.055" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 -0.13 0.34 0 -0.15 -0.13" size="0.055" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0  0.075 0.00 0  0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
       <geom type="capsule" fromto="0 -0.075 0.00 0 -0.085 -0.59" size="0.06" rgba="0.4 0.6 0.9 1" contype="0" conaffinity="0"/>
       <camera name="user_eye" pos="0.11 0 0.535" xyaxes="0 -1 0  0.139 0 0.990" fovy="70"/>
     </body>
     <!-- VR コントローラーの位置マーカー（左=青 / 右=オレンジ。VR 接続時に実位置へ追従、
          トラッキングが無いときはユーザーの脇に追従） -->
-    <!-- 腕（サーバーが 2 節 IK で肩→肘→手 に配置。コントローラーを握って見える） -->
-    <body name="user_lupper" mocap="true" pos="1.65 0.15 0.85">
-      <geom type="capsule" fromto="0 0 -0.125 0 0 0.125" size="0.052" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
-    </body>
-    <body name="user_lfore" mocap="true" pos="1.65 0.15 0.62">
-      <geom type="capsule" fromto="0 0 -0.110 0 0 0.110" size="0.046" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
-    </body>
-    <body name="user_rupper" mocap="true" pos="1.65 -0.15 0.85">
-      <geom type="capsule" fromto="0 0 -0.125 0 0 0.125" size="0.052" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
-    </body>
-    <body name="user_rfore" mocap="true" pos="1.65 -0.15 0.62">
-      <geom type="capsule" fromto="0 0 -0.110 0 0 0.110" size="0.046" rgba="0.8 0.6 0.4 1" contype="0" conaffinity="0"/>
-    </body>
-
     <body name="user_lhand" mocap="true" pos="1.65 0.25 0.9">
       <!-- PICO 4 Ultra 風コントローラー（VR 内の実物モデルと同じ向き: 前方 +y / 上 +z）
            左右はサムスティック部の色で識別 -->
