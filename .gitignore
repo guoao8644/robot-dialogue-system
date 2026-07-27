@@ -13,7 +13,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
-plugin/scene_geoms.json
 
 # Unity (plugin/PicoStoreClient)
 plugin/PicoStoreClient/Library/
@@ -22,5 +21,7 @@ plugin/PicoStoreClient/UserSettings/
 plugin/PicoStoreClient/Temp/
 plugin/PicoStoreClient/obj/
 plugin/PicoStoreClient/Builds/
-plugin/PicoStoreClient/build.log
+plugin/PicoStoreClient/build*.log
+plugin/PicoStoreClient/preview*.log
 plugin/PicoStoreClient/Previews/
+plugin/scene_geoms.json

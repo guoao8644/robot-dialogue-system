@@ -44,7 +44,6 @@ python main.py         # Windows（macOS: mjpython main.py）
 ```
 
 > インストール①の仮想環境を有効化したターミナルで実行してください。
-> ダブルクリックで起動したい場合は `run_windows.bat` / `run_mac.sh` も使えます（.venv を自動使用）。
 
 ウィンドウが開いて `🎤 話しかけてください` と出たら、マイクに話すだけ：
 
@@ -86,12 +85,8 @@ robot-dialogue-system/
 ├── motions/          モーションデータ 39 種
 ├── scenes/           シーン（store）+ G1 ロボットモデル（g1）
 ├── robot_sim/        動作再生・歩行・経路探索
-├── dialogue/         GPT-Realtime クライアント
-└── plugin/           PICO VR 連携（任意。plugin/README.md 参照）
+└── dialogue/         GPT-Realtime クライアント
 ```
-
-**PICO VR で遊ぶ**：`python main.py --vr` で VR ブリッジが起動し、PICO 内の
-Unity クライアントからお客様視点で会話・移動できます。詳細は [plugin/README.md](plugin/README.md)。
 
 新しいシーンを作るには：`scenes/store/` をコピーして編集し、`prompt.txt` を
 新しい内容に書き換えて `settings.txt` に `SCENE=<シーン名>` と書きます。

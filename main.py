@@ -37,7 +37,7 @@ from robot_sim import RobotController, MOTIONS
 
 SCENES_DIR = os.path.join(BASE_DIR, "scenes")
 MOTION_DIR = os.path.join(BASE_DIR, "motions")
-SIM_FPS = 50.0
+SIM_FPS = 30.0      # 描画の上限 FPS（低スペック機での負荷を抑える）
 
 
 def load_env_file(path=os.path.join(BASE_DIR, "settings.txt")):
@@ -96,30 +96,15 @@ def start_dialogue_thread(controller, system_prompt, args,
         mic_device=args.mic_device,
         out_device=args.out_device,
         allow_barge_in=args.barge_in,
-        audio_bridge=audio_bridge,
+        audio_bridge=audio_bridge,     # VR プラグイン用（未使用なら None）
         status_cb=status_cb,
     )
 
     def runner():
         try:
             asyncio.run(client.run())
-            client.status_cb("切断")
         except Exception as e:  # noqa: BLE001 — 対話側の失敗を表に出す
-            msg = str(e)
-            client.status_cb("残高不足で停止" if "insufficient_quota" in msg
-                             else "APIキー無効で停止" if ("invalid_api_key" in msg or "401" in msg)
-                             else "停止")
-            print(f"\n[dialogue] 異常終了: {msg}")
-            # よくある失敗は原因と対処をはっきり出す（エラー文字列だけだと気づきにくい）
-            if "insufficient_quota" in msg:
-                print("  ⚠️  OpenAI アカウントの残高／クォータ不足です。")
-                print("     https://platform.openai.com/settings/organization/billing で"
-                      "クレジットを追加してください（追加後は本プログラムを再起動）。")
-            elif "invalid_api_key" in msg or "401" in msg:
-                print("  ⚠️  API キーが無効です。settings.txt の OPENAI_API_KEY を確認してください。")
-            elif "model" in msg and "not" in msg:
-                print("  ⚠️  モデル名が使えません。settings.txt の MODEL= を確認してください"
-                      "（既定: gpt-realtime）。")
+            print(f"\n[dialogue] 異常終了: {e}")
             print("[dialogue] シミュレーションは動作し続けています。--text モードでの動作確認もできます。")
 
     th = threading.Thread(target=runner, daemon=True, name="dialogue")
@@ -343,10 +328,10 @@ def main():
     p.add_argument("--voice", default=None, help="音声ボイス（デフォルト: marin。cedar/alloy/shimmer など）")
     p.add_argument("--mic-device", default=None, help="マイクのデバイス番号または名前の一部")
     p.add_argument("--out-device", default=None, help="スピーカーのデバイス番号または名前の一部")
-    p.add_argument("--vr", action="store_true",
-                   help="PICO VR ブリッジを起動（settings.txt の VR=1 でも可。plugin/ 参照）")
     p.add_argument("--barge-in", action="store_true",
                    help="ロボット発話中の音声割り込みを許可（ヘッドホン使用時のみ推奨）")
+    p.add_argument("--vr", action="store_true",
+                   help="PICO VR ブリッジを起動（settings.txt の VR=1 でも可。plugin/ 参照）")
     p.add_argument("--list-audio", action="store_true", help="オーディオデバイス一覧を表示して終了")
     args = p.parse_args()
 
@@ -376,11 +361,6 @@ def main():
     controller.write_qpos(data.qpos)
     mujoco.mj_forward(model, data)
 
-    user_ctl = UserModelControl(
-        model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
-    view_ctl = ViewControl(
-        model, free_cam=getattr(scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25)))
-
     # ── VR プラグイン（任意・plugin/ に分離）──────────────────
     # --vr または settings.txt の VR=1 のときだけ読み込む
     vr_bridge = None
@@ -403,6 +383,11 @@ def main():
                               audio_bridge=vr_bridge.audio if vr_bridge else None,
                               status_cb=vr_bridge.set_status if vr_bridge else None)
 
+    user_ctl = UserModelControl(
+        model, data, bounds=getattr(scene_cfg, "USER_BOUNDS", ((-1.8, 1.8), (-0.85, 8.5))))
+    view_ctl = ViewControl(
+        model, free_cam=getattr(scene_cfg, "FREE_CAM", ([0.0, 2.5, 0.8], 7.5, -50, -25)))
+
     def on_key(keycode):
         if not view_ctl.key_callback(keycode):
             user_ctl.key_callback(keycode)
@@ -420,31 +405,31 @@ def main():
         raise
 
     dt = 1.0 / SIM_FPS
-    # macOS の time.sleep は要求より約 4ms 長く眠るため、素朴に sleep すると
-    # 50Hz のはずのループが 41Hz まで落ち、シミュレーションが実時間より
-    # 遅くなる（ロボットがスローモーションになる）。超過分を学習して差し引く
-    sleep_bias = 0.0
     with viewer_ctx as viewer:
         view_ctl.viewer = viewer
         # 起動時はお客様視点（user_eye）。Z キーでフリー視点や他カメラに切り替え可能
         view_ctl.start_at("user_eye")
         print("シミュレーションウィンドウを開きました（ドラッグで回転 / 右ドラッグで平行移動 / ホイールでズーム）")
         print("Z キー: 視点切り替え / 矢印キー: 人間モデルを操作（↑↓ = 前進/後退, ←→ = 旋回）")
+        prev = time.perf_counter()
         while viewer.is_running():
             t0 = time.perf_counter()
-            controller.step(dt)
+            # 実際に経過した時間だけ進める。固定 dt だと描画が追いつかないマシンで
+            # シミュレーションがスローモーションになり、移動がいつまでも終わらない。
+            # 大きなコマ落ちで飛びすぎないよう 0.2 秒で頭打ちにする。
+            # 対話相手（人間モデル）の位置を毎フレーム渡す。待機中は自動でこちらを向く。
+            if user_ctl.mid >= 0:
+                controller.set_user_pos(data.mocap_pos[user_ctl.mid][:2])
+            controller.step(min(t0 - prev, 0.2))
+            prev = t0
             controller.write_qpos(data.qpos)
             mujoco.mj_forward(model, data)
-            if vr_bridge is not None:
+            if vr_bridge is not None:      # VR: 姿勢の配信とユーザー位置の反映
                 vr_bridge.tick()
             viewer.sync()
             rest = dt - (time.perf_counter() - t0)
             if rest > 0:
-                req = max(0.0, rest - sleep_bias)
-                t_sleep = time.perf_counter()
-                time.sleep(req)
-                over = (time.perf_counter() - t_sleep) - req
-                sleep_bias = min(dt * 0.5, 0.9 * sleep_bias + 0.1 * max(0.0, over))
+                time.sleep(rest)
     print("ウィンドウが閉じられました。終了します。")
 
 

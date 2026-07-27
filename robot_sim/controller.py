@@ -35,6 +35,8 @@ HIP_DZ, FOOT_Z = 0.103, 0.05
 WALK_SPEED = 0.7         # m/s
 STRIDE = 0.3             # m per footstep (small steps look calmer indoors)
 TURN_RATE = 2.2          # rad/s (turn in place)
+FACE_RATE = 1.3          # rad/s（待機中に相手の方へ向き直る速さ）
+FACE_DEADZONE = math.radians(12)   # この範囲内なら向き直らない（小刻みな揺れ防止）
 BLEND_T = 0.30           # s, blend into a gesture / out of an action
 STEP_LEN_CMD = 0.35      # m per "step" for walk_command forward/backward
 TURN_STEP_CMD = math.radians(20)  # per "step" for turn_left/right
@@ -292,6 +294,9 @@ class RobotController:
         self._queue = deque()
         self._lock = threading.Lock()
         self._time = 0.0
+        # 対話相手（人間モデル）のワールド座標。ビューア側から毎フレーム更新される。
+        # 実機のロボットが人の方を向くのと同じで、待機中は自動的にこちらを向く。
+        self.user_pos = None
         print(f"[robot] 動作プリセット: {len(self.motions)} 個 / 位置プリセット: {len(locations)} 個")
 
     # ── called from the viewer thread ──
@@ -310,6 +315,48 @@ class RobotController:
         else:
             st.z_off = 0.005 * math.sin(2 * math.pi * 0.25 * self._time)
             blend_to_idle(st, dt, breathe_t=self._time)
+            self._face_user(st, dt)
+
+    def _nearest_location(self, xy):
+        """与えた座標に最も近い位置プリセット名を返す。"""
+        return min(
+            self.locations.items(),
+            key=lambda kv: (kv[1]["cell"][0] - xy[0]) ** 2 + (kv[1]["cell"][1] - xy[1]) ** 2,
+        )[0]
+
+    def _face_user(self, st, dt):
+        """待機中に対話相手の方へゆっくり向き直る（移動・動作中は何もしない）。"""
+        if self.user_pos is None:
+            return
+        dx = float(self.user_pos[0]) - st.pos[0]
+        dy = float(self.user_pos[1]) - st.pos[1]
+        if dx * dx + dy * dy < 0.09:          # 30cm 以内は方位が定まらないので無視
+            return
+        diff = ang_diff(math.atan2(dy, dx), st.yaw)
+        if abs(diff) < FACE_DEADZONE:
+            return
+        step = min(abs(diff), FACE_RATE * dt)
+        st.yaw += math.copysign(step, diff)
+
+    def set_user_pos(self, xy):
+        """対話相手の位置を更新する（ビューアのループから毎フレーム呼ばれる）。"""
+        self.user_pos = (float(xy[0]), float(xy[1]))
+
+    def user_bearing(self):
+        """相手が今どちら側にいるかを日本語で返す（get_status 用）。"""
+        if self.user_pos is None:
+            return None
+        with self._lock:
+            pos, yaw = self.state.pos.copy(), self.state.yaw
+        dx, dy = float(self.user_pos[0]) - pos[0], float(self.user_pos[1]) - pos[1]
+        if dx * dx + dy * dy < 0.09:
+            return "目の前"
+        deg = math.degrees(ang_diff(math.atan2(dy, dx), yaw))
+        if abs(deg) <= 30:
+            return "正面"
+        if abs(deg) >= 150:
+            return "真後ろ"
+        return "左手側" if deg > 0 else "右手側"
 
     def write_qpos(self, qpos):
         st = self.state
@@ -380,6 +427,46 @@ class RobotController:
         print(f"[robot] 移動 → {location} ({loc['desc']})、経由点 {len(path)} 個、約 {eta} 秒")
         return {"ok": True, "moving_to": location, "eta_sec": eta}
 
+    def command_come_to_user(self):
+        """対話相手のそばまで歩いて行く（プリセット位置ではない任意の場所）。
+
+        相手に重ならないよう、相手から 0.9m 以上離れたグリッドマスのうち
+        最も近いものを目的地にする。到着後は相手の方を向く（待機中の自動追従）。
+        """
+        if self.user_pos is None:
+            return {"ok": False, "error": "相手の位置が分かりません"}
+        ux, uy = self.user_pos
+        with self._lock:
+            start = self.state.pos.copy()
+        cands = sorted(self.grid_cells, key=lambda c: (c[0] - ux) ** 2 + (c[1] - uy) ** 2)
+        goal = next((c for c in cands
+                     if math.hypot(c[0] - ux, c[1] - uy) >= 0.9), None)
+        if goal is None:
+            return {"ok": False, "error": "近づける場所がありません"}
+        if math.hypot(start[0] - ux, start[1] - uy) < 1.4:
+            return {"ok": True, "already_near": True, "eta_sec": 0,
+                    "note": "すでに相手のすぐそばにいます。移動は不要です。"}
+        path = plan_grid_path(start, goal, self.grid_cells)
+        if path is None:
+            return {"ok": False, "error": "経路が見つかりません"}
+        actions, pos, dist, prev = [], start, 0.0, start
+        for wp in path:
+            wp = np.asarray(wp, dtype=float)
+            if np.linalg.norm(wp - pos) < 0.05:
+                continue
+            actions.append(TurnAction(math.atan2(wp[1] - pos[1], wp[0] - pos[0])))
+            actions.append(WalkSegment(wp))
+            pos = wp
+            dist += float(np.linalg.norm(wp - prev)); prev = wp
+        actions.append(TurnAction(math.atan2(uy - pos[1], ux - pos[0])))
+        eta = round(dist / WALK_SPEED + 0.7 * (len(path) + 1), 1)
+        with self._lock:
+            self._queue.clear()
+            self._queue.append(SequenceAction("come_to_user", actions))
+        near = self._nearest_location(goal)
+        print(f"[robot] 移動 → 部長のそば（{near} 付近）、約 {eta} 秒")
+        return {"ok": True, "moving_to": "部長のそば", "near_location": near, "eta_sec": eta}
+
     def command_walk(self, direction, steps=1):
         steps = max(1, min(10, int(steps)))
         with self._lock:
@@ -421,16 +508,21 @@ class RobotController:
             pos = self.state.pos.copy()
             yaw = self.state.yaw
             action = self._queue[0].describe() if self._queue else "idle"
-        nearest = min(
-            self.locations.items(),
-            key=lambda kv: (kv[1]["cell"][0] - pos[0]) ** 2 + (kv[1]["cell"][1] - pos[1]) ** 2,
-        )[0]
-        return {
+        nearest = self._nearest_location(pos)
+        out = {
             "position": [round(float(pos[0]), 2), round(float(pos[1]), 2)],
             "yaw_deg": round(math.degrees(yaw) % 360, 0),
             "nearest_location": nearest,
             "current_action": action,
         }
+        bearing = self.user_bearing()
+        if bearing is not None:
+            out["user_direction"] = bearing
+            out["user_distance_m"] = round(float(math.hypot(
+                self.user_pos[0] - pos[0], self.user_pos[1] - pos[1])), 1)
+            # 「ここ」「そこ」を解決するには、部長が今どの売り場の前にいるかが要る
+            out["user_nearest_location"] = self._nearest_location(self.user_pos)
+        return out
 
 
 # ── grid path planning (BFS over the reference store grid) ────

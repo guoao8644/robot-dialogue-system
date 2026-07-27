@@ -1,7 +1,7 @@
 # このファイルを settings.txt という名前でコピーして使ってください（設定ファイル）:
 #   copy settings.example.txt settings.txt    (Windows)
 #   cp settings.example.txt settings.txt      (macOS)
-# settings.txt は .gitignore に含まれているため GitHub にはアップロードされません。
+# settings.txt は自分の PC の中だけに置き、課題の提出物には含めないでください。
 
 # OpenAI API キー（必須）
 OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
@@ -13,7 +13,9 @@ SCENE=store
 VOICE=marin
 
 # Realtime モデル（通常は変更不要）
-# MODEL=gpt-realtime
+#   gpt-realtime-2.1-mini … 安価。授業ではこちらを使う
+#   gpt-realtime-2.1      … 高性能だが約 3 倍の料金
+MODEL=gpt-realtime-2.1-mini
 
 # PICO VR 連携（plugin/ 参照。1 で有効）
 # VR=1

@@ -65,6 +65,12 @@ def build_tools(locations):
         },
         {
             "type": "function",
+            "name": "come_to_user",
+            "description": "相手（部長）のいる場所まで歩いて行く。「ここまで来て」「こっちに来て」と言われたときに使う。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+        {
+            "type": "function",
             "name": "walk_command",
             "description": "相対移動：前進・後退 N 歩、またはその場で左・右旋回 N 回。stop は停止。",
             "parameters": {
@@ -107,7 +113,7 @@ class RealtimeDialogue:
         self.status_cb = status_cb or (lambda text: None)
         # settings.txt では MODEL= / VOICE= の短い名前で設定できる
         self.model = (model or os.environ.get("MODEL")
-                      or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"))
+                      or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1-mini"))
         self.voice = (voice or os.environ.get("VOICE")
                       or os.environ.get("OPENAI_REALTIME_VOICE", "marin"))
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
@@ -147,7 +153,7 @@ class RealtimeDialogue:
                 "audio": {
                     "input": {
                         "format": {"type": "audio/pcm", "rate": SAMPLE_RATE},
-                        "transcription": {"model": "whisper-1"},  # 言語は自動判定（日本語以外で話しても文字化けしない）
+                        "transcription": {"model": "whisper-1", "language": "ja"},
                         "turn_detection": {
                             "type": "server_vad",
                             "threshold": 0.6,
@@ -170,7 +176,7 @@ class RealtimeDialogue:
                 "voice": self.voice,
                 "input_audio_format": "pcm16",
                 "output_audio_format": "pcm16",
-                "input_audio_transcription": {"model": "whisper-1"},
+                "input_audio_transcription": {"model": "whisper-1", "language": "ja"},
                 "turn_detection": {
                     "type": "server_vad",
                     "threshold": 0.6,
@@ -196,9 +202,9 @@ class RealtimeDialogue:
 
     async def stream_mic(self):
         if self.audio_bridge is not None:
-            # VR モード: ヘッドセットのマイク PCM (24kHz) を受け取る
+            # 差し替え口あり（VR）: ヘッドセットのマイク PCM を受け取る
             import queue as _queue
-            print("[audio] VR マイク入力を使用します")
+            print("[audio] 外部マイク入力を使用します")
             while True:
                 try:
                     chunk = self.audio_bridge.mic_q.get_nowait()
@@ -239,7 +245,8 @@ class RealtimeDialogue:
 
     async def play_audio(self):
         if self.audio_bridge is not None:
-            print("[audio] ロボット音声はヘッドセットへ送信します")
+            # 差し替え口あり（VR）: ローカルスピーカーは使わない
+            print("[audio] ロボット音声は外部出力へ送信します")
             while True:
                 await asyncio.sleep(1.0)
 
@@ -282,11 +289,24 @@ class RealtimeDialogue:
             if result.get("ok"):
                 self._user_spoke = False
             return result
+        if name == "come_to_user":
+            result = c.command_come_to_user()
+            if result.get("ok") and not result.get("already_near"):
+                self._user_spoke = False
+            return result
         if name == "walk_command":
             return c.command_walk(args.get("direction", "stop"),
                                   args.get("steps", 1) or 1)
         if name == "get_status":
-            return c.status()
+            st = c.status()
+            where = st.get("nearest_location", "?")
+            if "user_direction" in st:
+                print(f"[robot] 状態確認 → 自分は {where} 付近 / 部長は "
+                      f"{st.get('user_nearest_location', '?')} 付近 "
+                      f"({st['user_direction']} {st['user_distance_m']}m)")
+            else:
+                print(f"[robot] 状態確認 → {where} 付近")
+            return st
         return {"ok": False, "error": f"unknown tool {name}"}
 
     async def _wait_for_arrival(self, eta_sec):
@@ -315,7 +335,8 @@ class RealtimeDialogue:
         #   ① 即座に「移動開始」を返し、「こちらへどうぞ」の一言を促す
         #   ② 到着したらシステムメッセージで合図し、紹介を話させる
         # （プロンプト任せだと無言で歩き出すことがあるため、機構で保証する）
-        if name == "move_to" and result.get("ok"):
+        if name in ("move_to", "come_to_user") and result.get("ok") \
+                and not result.get("already_near"):
             eta = result.get("eta_sec", 10)
             start_result = {
                 "ok": True, "status": "moving", "eta_sec": eta,
@@ -341,8 +362,10 @@ class RealtimeDialogue:
                     "role": "system",
                     "content": [{
                         "type": "input_text",
-                        "text": (f"（{args.get('location', '')} に到着しました。"
-                                 "この場所を 1〜2 文で紹介してください。）"),
+                        "text": ((f"（{args.get('location', '')} に到着しました。"
+                                  "この場所を 1〜2 文で紹介してください。）")
+                                 if name == "move_to" else
+                                 "（部長のそばに到着しました。1〜2 文で声をかけてください。）"),
                     }],
                 },
             })
