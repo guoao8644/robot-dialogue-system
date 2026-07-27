@@ -25,3 +25,7 @@ plugin/PicoStoreClient/build*.log
 plugin/PicoStoreClient/preview*.log
 plugin/PicoStoreClient/Previews/
 plugin/scene_geoms.json
+
+# 配布用 APK（plugin/PicoStoreClient/Builds/ からのコピー）。
+# ZIP で配る分には同梱されるが、40MB のバイナリを git 履歴に残さないため除外。
+RobotStoreVR.apk

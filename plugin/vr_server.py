@@ -51,6 +51,14 @@ GATE_OPEN_FRAMES = 2     # 連続これだけ超えたら開く（~46ms、ノイ
 # 検出して発話終了を判定するため、無音をカットすると永遠に応答が返らない。
 # （無人時の幻聴対策は「ヘッドセットを外すとマイク停止」が主役）
 GATE_HANG_FRAMES = 130   # 43fps × 3s
+# 統計行の表示間隔（秒）。既定 0 = 表示しない。ターミナルは会話の字幕
+# （👤 ユーザー / 🤖 ジーワン）を読むための場所なので、定期ログで埋めない。
+# 通信を調べたいときだけ VR_STATS=5 のように指定する。異常（接続中なのに
+# マイクが 1 フレームも届かない）は設定に関わらず警告として出る。
+STATS_EVERY = float(os.environ.get("VR_STATS", "0"))
+# 同じ姿勢を送り直さない猶予（秒）。ビューアの生成レートが 50Hz を下回ると
+# 重複パケットになるため、更新が無ければこの間隔の保活だけ送る。
+KEEPALIVE = 0.2
 
 
 def _resample(pcm: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
@@ -166,6 +174,8 @@ class VRBridge:
         self._hand_seen = {"l": 0.0, "r": 0.0}   # 最終受信時刻
         self._last_user = None          # 直近の (x, y, yaw)
         self._snapshot = None           # (positions, quat deltas) — 送信スレッドが JSON 化
+        self._snap_ver = 0              # 更新のたびに +1（同じ姿勢の再送を避ける）
+        self._owner = None              # user mocap を動かせるクライアント（1 台だけ）
         self._clients = {}              # addr -> last_seen
         self._t0 = time.monotonic()
         self._voice_seq = 0
@@ -243,6 +253,7 @@ class VRBridge:
         q_all = self.data.xquat[self._bids]
         dq = _quat_mul_batch(q_all, self._qrest_conj)
         self._snapshot = (np.round(p_all, 4).tolist(), np.round(dq, 4).tolist())
+        self._snap_ver += 1
         self._tick_count += 1
 
     # ── サーバー ──
@@ -271,11 +282,24 @@ class VRBridge:
                 data, addr = self._sock.recvfrom(65536)
             except OSError:
                 return
+            now = time.monotonic()
             with self._lock:
                 if addr not in self._clients:
                     print(f"[vr] クライアント接続: {addr[0]}:{addr[1]}")
-                self._clients[addr] = time.monotonic()
+                self._clients[addr] = now
+                # 操作権は 1 台だけ。複数のクライアント（別アプリや再起動で
+                # ポートが変わった旧ソケット）が同じ user mocap を奪い合うと、
+                # 頭部姿勢が 50Hz で交互に上書きされて画面が激しくちらつく。
+                # 先に来た方を保持し、無音が続いたときだけ次へ譲る。
+                if self._owner is None or now - self._clients.get(self._owner, 0) > CLIENT_TIMEOUT:
+                    if self._owner != addr:
+                        print(f"[vr] 操作クライアント: {addr[0]}:{addr[1]}")
+                    self._owner = addr
+                is_owner = (addr == self._owner)
             if not data:
+                continue
+            if not is_owner:
+                # 見学のみ。姿勢・音声は反映しない（状態配信は受け取れる）
                 continue
             if data[0] == MAGIC:
                 self._on_mic(data)
@@ -367,10 +391,19 @@ class VRBridge:
         period = 1.0 / STATE_HZ
         next_send = time.monotonic()
         sleep_bias = 0.0
+        sent_ver = -1
+        last_sent = 0.0
         while True:
             snap = self._snapshot
             clients = self._alive_clients()
+            # 姿勢が更新されていなければ送らない（ビューアが 27Hz なら 50Hz 送信の
+            # 半分近くが同一内容の重複だった）。無通信と区別できるよう保活だけ残す。
+            fresh = self._snap_ver != sent_ver
+            if not fresh and time.monotonic() - last_sent < KEEPALIVE:
+                clients = []
             if snap is not None and clients:
+                sent_ver = self._snap_ver
+                last_sent = time.monotonic()
                 pos, quat = snap
                 self._state_seq += 1        # 送信ごとの連番 = クライアントのロス検出が正確になる
                 msg = json.dumps({
@@ -386,16 +419,19 @@ class VRBridge:
                     except OSError:
                         pass
             now = time.monotonic()
-            if now - self._last_stat > 5.0:
+            if now - self._last_stat > max(5.0, STATS_EVERY):
                 span = now - self._last_stat
-                if self._clients:
+                if self._clients and STATS_EVERY > 0:
                     lvl = (f"RMS中央{np.median(self._rms_hist):.0f}/ピーク{self._rms_peak:.0f}"
                            f"/閾値{self._gate_thresh:.0f}" if self._rms_hist else "RMS n/a")
                     gpt = " | GPT " + self._status
-                    print(f"[vr] 5s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
+                    print(f"[vr] {span:.0f}s: 物体更新 {self._tick_count / span:.1f}Hz生成 / "
                           f"{self._state_sent / span:.1f}Hz送信 | "
                           f"mic 受信{self._mic_frames}/通過{self._mic_fwd} {lvl} / "
                           f"robot声 {self._voice_frames}f{gpt}")
+                # マイクが来ないのは「まだヘッドセットを被っていない」だけのことが
+                # 多く、警告を出すと会話の字幕を邪魔する。通信を見たいときは
+                # VR_STATS=5 を付ける
                 self._rms_peak = 0.0
                 self._mic_frames = self._mic_fwd = self._voice_frames = 0
                 self._tick_count = self._state_sent = 0

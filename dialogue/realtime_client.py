@@ -113,7 +113,7 @@ class RealtimeDialogue:
         self.status_cb = status_cb or (lambda text: None)
         # settings.txt では MODEL= / VOICE= の短い名前で設定できる
         self.model = (model or os.environ.get("MODEL")
-                      or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1-mini"))
+                      or os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime"))
         self.voice = (voice or os.environ.get("VOICE")
                       or os.environ.get("OPENAI_REALTIME_VOICE", "marin"))
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
