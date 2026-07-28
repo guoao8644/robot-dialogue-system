@@ -56,6 +56,10 @@ GATE_HANG_FRAMES = 130   # 43fps × 3s
 # 通信を調べたいときだけ VR_STATS=5 のように指定する。異常（接続中なのに
 # マイクが 1 フレームも届かない）は設定に関わらず警告として出る。
 STATS_EVERY = float(os.environ.get("VR_STATS", "0"))
+# VR 中でもロボットの声を PC のスピーカーから出す（授業・実演で周りにも
+# 聞かせたいとき）。ヘッドセット側の音はそのまま鳴る。
+SPEAKER = os.environ.get("VR_SPEAKER", "").strip().lower() in ("1", "true", "on")
+SPEAKER_DEVICE = os.environ.get("VR_SPEAKER_DEVICE", "").strip()   # 番号か名前の一部
 # 同じ姿勢を送り直さない猶予（秒）。ビューアの生成レートが 50Hz を下回ると
 # 重複パケットになるため、更新が無ければこの間隔の保活だけ送る。
 KEEPALIVE = 0.2
@@ -93,6 +97,49 @@ def _quat_mul(a, b):
     ])
 
 
+class _LocalSpeaker:
+    """ロボットの声を PC のスピーカーにも出す（VR_SPEAKER=1）。
+
+    通常の VR モードでは声はヘッドセットからしか聞こえない。授業や実演で
+    周りの人にも聞かせたいときにこちらを有効にする。ヘッドセットへの配信とは
+    独立していて、こちらが失敗しても VR 側の音は止まらない。
+    """
+
+    def __init__(self, device=None):
+        import sounddevice as sd
+        if isinstance(device, str) and device.strip().isdigit():
+            device = int(device)
+        self._q = queue.Queue(maxsize=200)
+        self._stream = sd.RawOutputStream(
+            samplerate=GPT_SR, channels=1, dtype="int16", device=device)
+        self._stream.start()
+        name = sd.query_devices(self._stream.device)["name"]
+        print(f"[vr] ロボットの声を PC でも再生します: {name}")
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def play(self, pcm: bytes):
+        try:
+            self._q.put_nowait(pcm)
+        except queue.Full:
+            pass
+
+    def clear(self):
+        # barge-in: 再生待ちを捨てる（言いかけを引きずらない）
+        while not self._q.empty():
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                break
+
+    def _loop(self):
+        while True:
+            pcm = self._q.get()
+            try:
+                self._stream.write(pcm)
+            except Exception:
+                pass
+
+
 class AudioBridge:
     """RealtimeDialogue と VR サーバーの間の音声受け渡し（24kHz PCM16）。
 
@@ -106,6 +153,12 @@ class AudioBridge:
         self.out_q = queue.Queue(maxsize=400)
         self._play_until = 0.0
         self.clear_gen = 0          # barge-in のたびに増える（送信側がバッファを破棄する合図）
+        self.speaker = None
+        if SPEAKER:
+            try:
+                self.speaker = _LocalSpeaker(SPEAKER_DEVICE or None)
+            except Exception as e:
+                print(f"[vr] PC 側の再生を開始できません（VR の音声は影響なし）: {e}")
 
     def feed_mic(self, pcm: bytes):
         try:
@@ -114,6 +167,8 @@ class AudioBridge:
             pass
 
     def play(self, pcm: bytes):
+        if self.speaker is not None:
+            self.speaker.play(pcm)
         try:
             self.out_q.put_nowait(pcm)
         except queue.Full:
@@ -126,6 +181,8 @@ class AudioBridge:
         return time.monotonic() < self._play_until + 0.4
 
     def clear(self):
+        if self.speaker is not None:
+            self.speaker.clear()
         while not self.out_q.empty():
             try:
                 self.out_q.get_nowait()

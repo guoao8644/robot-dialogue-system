@@ -20,3 +20,9 @@ MODEL=gpt-realtime-2.1-mini
 # PICO VR 連携（plugin/ 参照。1 で有効）
 # VR=1
 # VR_PORT=9101
+
+# VR 中でもロボットの声を PC のスピーカーから出す（周りにも聞かせたいとき）。
+# ヘッドセット側の音はそのまま鳴る。デバイスは番号か名前の一部で指定できる
+# （省略すると OS の既定の出力先）。一覧は python main.py --list-audio
+# VR_SPEAKER=1
+# VR_SPEAKER_DEVICE=Jabra
