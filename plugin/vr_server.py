@@ -110,11 +110,21 @@ class _LocalSpeaker:
         if isinstance(device, str) and device.strip().isdigit():
             device = int(device)
         self._q = queue.Queue(maxsize=200)
-        self._stream = sd.RawOutputStream(
-            samplerate=GPT_SR, channels=1, dtype="int16", device=device)
+        self._sr = GPT_SR
+        try:
+            self._stream = sd.RawOutputStream(
+                samplerate=GPT_SR, channels=1, dtype="int16", device=device)
+        except Exception:
+            # HDMI や一部の外部スピーカーは 24kHz を受け付けない（48kHz 固定など）。
+            # デバイスの既定レートで開き直し、こちら側でリサンプルして流す
+            info = sd.query_devices(device, "output")
+            self._sr = int(info["default_samplerate"])
+            self._stream = sd.RawOutputStream(
+                samplerate=self._sr, channels=1, dtype="int16", device=device)
         self._stream.start()
         name = sd.query_devices(self._stream.device)["name"]
-        print(f"[vr] ロボットの声を PC でも再生します: {name}")
+        rate = "" if self._sr == GPT_SR else f"（{self._sr}Hz に変換して出力）"
+        print(f"[vr] ロボットの声を PC でも再生します: {name}{rate}")
         threading.Thread(target=self._loop, daemon=True).start()
 
     def play(self, pcm: bytes):
@@ -135,6 +145,9 @@ class _LocalSpeaker:
         while True:
             pcm = self._q.get()
             try:
+                if self._sr != GPT_SR:
+                    pcm = _resample(np.frombuffer(pcm, dtype="<i2"),
+                                    GPT_SR, self._sr).tobytes()
                 self._stream.write(pcm)
             except Exception:
                 pass
@@ -159,6 +172,15 @@ class AudioBridge:
                 self.speaker = _LocalSpeaker(SPEAKER_DEVICE or None)
             except Exception as e:
                 print(f"[vr] PC 側の再生を開始できません（VR の音声は影響なし）: {e}")
+                try:    # どれを指定すればよいか分かるように候補を出す
+                    import sounddevice as sd
+                    outs = [f"    {i}: {d['name']}"
+                            for i, d in enumerate(sd.query_devices())
+                            if d["max_output_channels"] > 0]
+                    print("[vr] VR_SPEAKER_DEVICE に指定できる出力先:")
+                    print("\n".join(outs))
+                except Exception:
+                    pass
 
     def feed_mic(self, pcm: bytes):
         try:
