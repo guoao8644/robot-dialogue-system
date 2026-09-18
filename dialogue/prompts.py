@@ -9,14 +9,14 @@ txt 内の {motions} は動作一覧、{locations} は位置プリセット一�
 import os
 
 from robot_sim.presets import MOTIONS
+from textfile import read_text
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROMPT_PATH = os.path.join(BASE_DIR, "prompt.txt")
 
 
 def build_system_prompt(locations):
-    with open(PROMPT_PATH, encoding="utf-8") as f:
-        text = f.read().strip()
+    text = read_text(PROMPT_PATH).strip()
 
     motion_lines = "\n".join(f"- {name}: {desc}" for name, desc in MOTIONS.items())
     location_lines = "\n".join(

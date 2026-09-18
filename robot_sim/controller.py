@@ -29,9 +29,13 @@ from .motion_lib import load_motions, sample_motion, IDLE_POSE
 from .presets import MOTIONS
 
 # ── constants ─────────────────────────────────────────────────
+# 脚の寸法は g1.xml の "stand" キーフレームで FK 実測した値。ここがずれると
+# 脚が伸び切ったまま足が地面に届かず、歩行中に足が床にめり込む／浮く。
 STAND_Z = 0.793          # pelvis height of the "stand" keyframe
-THIGH, SHIN = 0.341, 0.300   # leg segment lengths (hip→knee, knee→ankle)
-HIP_DZ, FOOT_Z = 0.103, 0.05
+THIGH = SHIN = 0.3271    # 股→足首の全伸長 0.6542m の半分（実測上ほぼ等長）
+HIP_DZ, FOOT_Z = 0.103, 0.0331   # 骨盤→股関節の落差 / 接地時の足首フレーム高
+LEG_REACH = THIGH + SHIN - 0.012   # 完全伸展は避ける（膝を少し残す）
+ANKLE_PITCH_MIN, ANKLE_PITCH_MAX = -0.87, 0.52   # g1.xml の足首ピッチ可動域
 WALK_SPEED = 0.7         # m/s
 STRIDE = 0.3             # m per footstep (small steps look calmer indoors)
 TURN_RATE = 2.2          # rad/s (turn in place)
@@ -89,15 +93,26 @@ def quat_rot(q, v):
 
 
 def leg_ik(s, h):
-    """2-link leg IK in the sagittal plane.
-    s: forward offset of the foot relative to the hip; h: hip height above foot.
-    Returns (hip_pitch, knee, ankle_pitch)."""
-    r = min(math.hypot(s, h), THIGH + SHIN - 0.012)
-    knee = math.pi - math.acos(max(-1.0, min(1.0, (THIGH**2 + SHIN**2 - r**2) / (2 * THIGH * SHIN))))
-    phi = math.atan2(s, h)
-    beta = math.acos(max(-1.0, min(1.0, (THIGH**2 + r**2 - SHIN**2) / (2 * THIGH * r + 1e-9))))
-    hip = phi + beta
-    return hip, knee, -(hip - knee)
+    """矢状面での 2 リンク脚の逆運動学。
+    s: 股関節から見た足の前後オフセット（+ が前）、h: 足首より上の股関節の高さ。
+    戻り値は (hip_pitch, knee, ankle_pitch)。
+
+    G1 の符号の約束（g1.xml を FK 実測して確認したもの）:
+      - hip_pitch / knee を **正**にすると足は **後ろ** へ動く
+      - 足の前後傾 = hip_pitch + knee + ankle_pitch
+    つまり足を前に出すときの股関節角は負になる。ここを取り違えると、
+    前進と後退で脚の形が非対称になり、足が床にめり込んだり宙に浮いたりする。
+    """
+    r = min(math.hypot(s, h), LEG_REACH)
+    # 膝（余弦定理）。膝 0 = 脚がまっすぐ伸びた状態。
+    knee = math.acos(max(-1.0, min(1.0, (r**2 - THIGH**2 - SHIN**2) / (2 * THIGH * SHIN))))
+    # 股関節 = 脚全体の向き − 大腿と脚全体のなす角
+    hip = math.atan2(-s, h) - math.atan2(SHIN * math.sin(knee),
+                                         THIGH + SHIN * math.cos(knee))
+    # 足裏を水平に保つ足首角。可動域を超える分は諦めて足を傾ける
+    # （遊脚を高く上げたときに起きる。空中の足なので不自然には見えない）。
+    ankle = min(ANKLE_PITCH_MAX, max(ANKLE_PITCH_MIN, -(hip + knee)))
+    return hip, knee, ankle
 
 
 def standing_legs(joints):

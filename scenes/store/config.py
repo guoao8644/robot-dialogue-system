@@ -3,8 +3,8 @@
 シーンごとに必要なもの（新しいシーンを作るときはこのフォルダをコピー）:
   scenes/<名前>/scene.xml  — MuJoCo シーン（<include file="../g1/g1.xml"/> でロボット読込）
   scenes/<名前>/config.py  — このファイル（GRID_CELLS / LOCATIONS / WALK_BOUNDS）
-  prompts/<名前>.txt       — シーン固有プロンプト（人格・環境・ツアー手順）★編集はここ
 
+ロボットの人格・環境・会話ルールはトップレベルの prompt.txt（全シーン共通）★編集はここ
 使用するシーンは settings.txt の SCENE=<フォルダ名> で切り替える。
 """
 
