@@ -68,3 +68,67 @@ MOTIONS = {
     "point_to_self":           "自分を指差す（私が・私の見た限りでは）",
     "point_back_over_shoulder": "肩越しに後ろを指差す（あちらの奥・後方）",
 }
+
+# ── 英語の説明文（ROBOT_LANG=en のときに GPT へ渡す） ──
+# 動作名は上の MOTIONS と必ず同じにすること（ずれると起動時にエラーで知らせる）。
+MOTIONS_EN = {
+    # ── greetings & courtesy ──
+    "wave":                    "Wave a hand in greeting",
+    "bow_slight":              "Slight bow (15°; a nod of acknowledgement, feeling humbled)",
+    "bow_45":                  "Bow (45°; a polite greeting)",
+    "bow_deep":                "Deep bow (profound thanks or apology)",
+    "bow_apology":             "Apologetic bow (\"I'm very sorry\", \"This is hard to say, but…\")",
+    "hands_together_apology":  "Press both hands together to plead (\"Please, I'm asking you\")",
+    "namaste":                 "Palms together in front of the chest (respect, apology)",
+    "salute":                  "Salute (\"Understood, right away\")",
+    "hand_on_chest":           "Right hand on the chest (introducing yourself, sincerity, feeling humbled)",
+    "handshake_offer":         "Offer a handshake (\"Nice to meet you\")",
+    "welcome_arms":            "Open both arms diagonally forward in welcome (\"Welcome!\")",
+
+    # ── agreement & listening ──
+    "nod":                     "Nod (agreement, \"I see\")",
+    "deep_nod":                "Big nod (strong agreement, \"Certainly\")",
+    "lean_forward_interest":   "Lean forward with interest (listening attentively)",
+    "thumbs_up":               "Thumbs up with the right hand (\"Nice\")",
+    "double_thumbs_up":        "Thumbs up with both hands (\"Excellent!\")",
+    "clap":                    "Applause (praise, \"That's a good idea\")",
+
+    # ── emotions & reactions ──
+    "banzai":                  "Raise both arms in a cheer (celebration, delight)",
+    "fist_pump":               "Fist pump (\"Yes!\", cheering someone on)",
+    "shrug":                   "Shrug (not sure, troubled, something awkward to say)",
+    "lean_back_surprised":     "Lean back in surprise (\"I hadn't thought of that\")",
+    "arms_akimbo":             "Hands on hips (thinking it over, \"this is tricky\")",
+    "cross_arms_x":            "Cross the arms in an X (\"We can't\", refusal, \"That's dangerous\")",
+    "wave_off":                "Wave a hand side to side to say no (\"No\", \"That's not it\")",
+
+    # ── proposing & explaining ──
+    "present_with_both_hands": "Present politely with both palms up (a proposal, \"Please have a look at this\")",
+    "arms_open":               "Spread both arms wide (looking at the whole picture, thinking broadly)",
+    "beckon":                  "Beckon (\"This way, please\")",
+    "this_way_left":           "Guide or gesture to the left (\"How about over here?\")",
+    "this_way_right":          "Guide or gesture to the right (\"How about over here?\")",
+    "halt":                    "Hold a palm out in front (\"One moment, please\", \"Let's pause there\")",
+    "at_ease":                 "At-ease stance (calm, relaxed)",
+    "idle":                    "Stand naturally without any gesture (when no gesture is wanted)",
+
+    # ── pointing ──
+    "point_forward":           "Point straight ahead",
+    "point_left":              "Point to the left",
+    "point_right":             "Point to the right",
+    "point_up":                "Point up (top of a shelf, somewhere high)",
+    "point_down":              "Point down (at your feet, \"right here\")",
+    "point_to_self":           "Point to yourself (\"I…\", \"From what I've seen…\")",
+    "point_back_over_shoulder": "Point back over the shoulder (\"back there\", behind you)",
+}
+
+assert MOTIONS_EN.keys() == MOTIONS.keys(), (
+    "robot_sim/presets.py: MOTIONS と MOTIONS_EN の動作名が一致していません: "
+    f"{sorted(MOTIONS.keys() ^ MOTIONS_EN.keys())}")
+
+
+def motion_descriptions():
+    """現在の言語（lang.py）の {動作名: 説明文} を返す。"""
+    from lang import language
+
+    return MOTIONS_EN if language() == "en" else MOTIONS

@@ -9,9 +9,14 @@
   デフォルト  OpenAI Realtime API による音声対話（OPENAI_API_KEY とマイクが必要）
   --text      テキストコマンドモード（API キー不要。デモ・デバッグ用）
 
+言語（lang.py）:
+  既定は英語。settings.txt の ROBOT_LANG=ja または --lang ja で日本語になる。
+  プロンプトは英語が prompt_en.txt、日本語が prompt.txt。
+
 シーン:
   scenes/<シーン名>/ に scene.xml と config.py（位置プリセット・グリッド）を置き、
-  settings.txt の SCENE=<シーン名> で切り替える。プロンプトはトップレベルの prompt.txt。
+  settings.txt の SCENE=<シーン名> で切り替える。プロンプトはトップレベルの
+  prompt_en.txt（英語）/ prompt.txt（日本語）。
   モーション（motions/）とロボットモデル（scenes/g1/）は全シーン共通。
 
 ウィンドウ内の操作:
@@ -33,7 +38,10 @@ import numpy as np
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
-from robot_sim import RobotController, MOTIONS
+import lang
+from lang import tr
+from robot_sim import RobotController
+from robot_sim.presets import motion_descriptions
 
 SCENES_DIR = os.path.join(BASE_DIR, "scenes")
 MOTION_DIR = os.path.join(BASE_DIR, "motions")
@@ -72,15 +80,17 @@ def load_scene(name):
     xml = os.path.join(scene_dir, "scene.xml")
     cfg_path = os.path.join(scene_dir, "config.py")
     if not (os.path.exists(xml) and os.path.exists(cfg_path)):
-        print(f"⚠️  シーン '{name}' が見つかりません（scenes/{name}/scene.xml + config.py が必要）")
-        print(f"   利用可能なシーン: {', '.join(available_scenes())}")
+        print(tr(f"⚠️  シーン '{name}' が見つかりません（scenes/{name}/scene.xml + config.py が必要）",
+                 f"⚠️  Scene '{name}' not found (it needs scenes/{name}/scene.xml + config.py)"))
+        print(tr("   利用可能なシーン: ", "   Available scenes: ") + ", ".join(available_scenes()))
         sys.exit(1)
     spec = importlib.util.spec_from_file_location(f"scene_config_{name}", cfg_path)
     cfg = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cfg)
     for attr in ("GRID_CELLS", "LOCATIONS"):
         if not hasattr(cfg, attr):
-            print(f"⚠️  scenes/{name}/config.py に {attr} が定義されていません")
+            print(tr(f"⚠️  scenes/{name}/config.py に {attr} が定義されていません",
+                     f"⚠️  {attr} is not defined in scenes/{name}/config.py"))
             sys.exit(1)
     return xml, cfg
 
@@ -105,8 +115,9 @@ def start_dialogue_thread(controller, system_prompt, args,
         try:
             asyncio.run(client.run())
         except Exception as e:  # noqa: BLE001 — 対話側の失敗を表に出す
-            print(f"\n[dialogue] 異常終了: {e}")
-            print("[dialogue] シミュレーションは動作し続けています。--text モードでの動作確認もできます。")
+            print(tr(f"\n[dialogue] 異常終了: {e}", f"\n[dialogue] stopped with an error: {e}"))
+            print(tr("[dialogue] シミュレーションは動作し続けています。--text モードでの動作確認もできます。",
+                     "[dialogue] The simulation keeps running. You can also try the robot in --text mode."))
 
     th = threading.Thread(target=runner, daemon=True, name="dialogue")
     th.start()
@@ -126,10 +137,23 @@ TEXT_HELP = """
   q               終了
 """
 
+TEXT_HELP_EN = """
+Text-mode commands:
+  m <motion>      play a motion             e.g. m wave       (list shows all motions)
+  go <location>   walk to a preset location e.g. go register  (list shows all locations)
+  w/s <steps>     walk N steps forward / backward   e.g. w 3
+  a/d <count>     turn left / right N times         e.g. a 2
+  stop            stop the motion or movement
+  st              show the robot's status
+  list            list the motions and preset locations
+  h               help
+  q               quit
+"""
+
 
 def start_text_thread(controller):
     def repl():
-        print(TEXT_HELP)
+        print(tr(TEXT_HELP, TEXT_HELP_EN))
         while True:
             try:
                 line = input("> ").strip()
@@ -142,14 +166,14 @@ def start_text_thread(controller):
             if cmd == "q":
                 os._exit(0)
             elif cmd == "h":
-                print(TEXT_HELP)
+                print(tr(TEXT_HELP, TEXT_HELP_EN))
             elif cmd == "list":
-                print("動作プリセット:")
-                for k, v in MOTIONS.items():
+                print(tr("動作プリセット:", "Motion presets:"))
+                for k, v in motion_descriptions().items():
                     print(f"  {k:<26} {v}")
-                print("位置プリセット:")
+                print(tr("位置プリセット:", "Location presets:"))
                 for k, v in controller.locations.items():
-                    print(f"  {k:<16} cell={v['cell']}  {v['desc']}")
+                    print(f"  {k:<16} cell={v['cell']}  {lang.desc(v)}")
             elif cmd == "m":
                 print(controller.command_motion(arg))
             elif cmd == "go":
@@ -164,7 +188,8 @@ def start_text_thread(controller):
             elif cmd == "st":
                 print(controller.status())
             else:
-                print("不明なコマンドです。h でヘルプを表示します")
+                print(tr("不明なコマンドです。h でヘルプを表示します",
+                         "Unknown command. Type h for help."))
 
     th = threading.Thread(target=repl, daemon=True, name="text-repl")
     th.start()
@@ -273,21 +298,22 @@ class ViewControl:
     """
 
     KEY_Z = 90  # GLFW: 'Z'
-    LABELS = {
-        "overview":  "全体視点 (overview)",
-        "ego_view":  "ロボット視点 (ego_view)",
-        "user_eye":  "お客様視点 (user_eye)",
-        "counter":   "店内俯瞰 (counter)",
+    LABELS = {                     # カメラ名 -> (日本語, English)
+        "overview":  ("全体視点 (overview)", "Whole-shop view (overview)"),
+        "ego_view":  ("ロボット視点 (ego_view)", "Robot's view (ego_view)"),
+        "user_eye":  ("お客様視点 (user_eye)", "Customer's view (user_eye)"),
+        "counter":   ("店内俯瞰 (counter)", "Bird's-eye view (counter)"),
     }
 
     def __init__(self, model, free_cam=([0.0, 2.5, 0.8], 7.5, -50, -25)):
         self.viewer = None
         self.idx = 0
         self.free_cam = free_cam
-        self.cams = [("フリー視点", -1, None)]
+        self.cams = [(tr("フリー視点", "Free view"), -1, None)]
         for cid in range(model.ncam):
             name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_CAMERA, cid)
-            self.cams.append((self.LABELS.get(name, name), cid, name))
+            label = tr(*self.LABELS[name]) if name in self.LABELS else name
+            self.cams.append((label, cid, name))
 
     def _apply(self):
         label, cid, _ = self.cams[self.idx]
@@ -322,25 +348,59 @@ class ViewControl:
 
 
 def main():
-    p = argparse.ArgumentParser(description="G1 robot dialogue system")
-    p.add_argument("--text", action="store_true", help="テキストコマンドモード（API キー/マイク不要）")
-    p.add_argument("--scene", default=None, help="シーン名（デフォルト: settings.txt の SCENE または store）")
-    p.add_argument("--model", default=None, help="Realtime モデル名（デフォルト: gpt-realtime）")
-    p.add_argument("--voice", default=None, help="音声ボイス（デフォルト: marin。cedar/alloy/shimmer など）")
-    p.add_argument("--mic-device", default=None, help="マイクのデバイス番号または名前の一部")
-    p.add_argument("--out-device", default=None, help="スピーカーのデバイス番号または名前の一部")
-    p.add_argument("--barge-in", action="store_true",
-                   help="ロボット発話中の音声割り込みを許可（ヘッドホン使用時のみ推奨）")
-    p.add_argument("--vr", action="store_true",
-                   help="PICO VR ブリッジを起動（settings.txt の VR=1 でも可。plugin/ 参照）")
-    p.add_argument("--list-audio", action="store_true", help="オーディオデバイス一覧を表示して終了")
-    args = p.parse_args()
-
+    # settings.txt を先に読む（ROBOT_LANG で --help の表示言語も決まるため）
     load_env_file()
+
+    p = argparse.ArgumentParser(description="G1 robot dialogue system")
+    p.add_argument("--text", action="store_true",
+                   help=tr("テキストコマンドモード（API キー/マイク不要）",
+                           "text command mode (no API key or microphone needed)"))
+    p.add_argument("--lang", default=None, type=str.lower, choices=["en", "ja"],
+                   help=tr("対話と表示の言語（デフォルト: settings.txt の ROBOT_LANG または en）",
+                           "language of the dialogue and the console "
+                           "(default: ROBOT_LANG in settings.txt, or en)"))
+    p.add_argument("--scene", default=None,
+                   help=tr("シーン名（デフォルト: settings.txt の SCENE または store）",
+                           "scene name (default: SCENE in settings.txt, or store)"))
+    p.add_argument("--model", default=None,
+                   help=tr("Realtime モデル名（デフォルト: gpt-realtime）",
+                           "Realtime model name (default: gpt-realtime)"))
+    p.add_argument("--voice", default=None,
+                   help=tr("音声ボイス（デフォルト: marin。cedar/alloy/shimmer など）",
+                           "voice (default: marin; also cedar, alloy, shimmer, ...)"))
+    p.add_argument("--mic-device", default=None,
+                   help=tr("マイクのデバイス番号または名前の一部",
+                           "microphone device number, or part of its name"))
+    p.add_argument("--out-device", default=None,
+                   help=tr("スピーカーのデバイス番号または名前の一部",
+                           "speaker device number, or part of its name"))
+    p.add_argument("--barge-in", action="store_true",
+                   help=tr("ロボット発話中の音声割り込みを許可（ヘッドホン使用時のみ推奨）",
+                           "let your voice interrupt the robot while it is speaking "
+                           "(recommended only with headphones)"))
+    p.add_argument("--vr", action="store_true",
+                   help=tr("PICO VR ブリッジを起動（settings.txt の VR=1 でも可。plugin/ 参照）",
+                           "start the PICO VR bridge (VR=1 in settings.txt also works; see plugin/)"))
+    p.add_argument("--list-audio", action="store_true",
+                   help=tr("オーディオデバイス一覧を表示して終了", "list the audio devices and exit"))
+    args = p.parse_args()
 
     if args.list_audio:
         list_audio_devices()
         return
+
+    # ── 言語（--lang > settings.txt の ROBOT_LANG > 英語）──
+    if args.lang:
+        lang.set_language(args.lang)
+    else:
+        raw = os.environ.get(lang.ENV_KEY, "").strip()
+        if raw and lang.normalize(raw) is None:
+            print(f"⚠️  {lang.ENV_KEY}={raw} is not a known language (use en or ja); "
+                  f"using {lang.DEFAULT}. / 言語は en か ja で指定してください")
+    print(tr(f"言語: 日本語（プロンプト: {lang.PROMPT_FILES['ja']}）"
+             "  ※ English: settings.txt に ROBOT_LANG=en、または --lang en",
+             f"Language: English (prompt: {lang.PROMPT_FILES['en']})"
+             "  * 日本語: ROBOT_LANG=ja in settings.txt, or --lang ja"))
 
     for dev in ("mic_device", "out_device"):
         v = getattr(args, dev)
@@ -348,7 +408,7 @@ def main():
             setattr(args, dev, int(v))
 
     scene_name = args.scene or os.environ.get("SCENE", "store")
-    print(f"シーン '{scene_name}' を読み込み中...")
+    print(tr(f"シーン '{scene_name}' を読み込み中...", f"Loading scene '{scene_name}'..."))
     scene_xml, scene_cfg = load_scene(scene_name)
     model = mujoco.MjModel.from_xml_path(scene_xml)
     data = mujoco.MjData(model)
@@ -374,9 +434,12 @@ def main():
         start_text_thread(controller)
     else:
         if not os.environ.get("OPENAI_API_KEY"):
-            print("⚠️  OPENAI_API_KEY が設定されていません。")
-            print("   settings.example.txt を settings.txt という名前でコピーし、API キーを記入してください")
-            print("   API キーなしで試す場合はテキストモード: --text")
+            print(tr("⚠️  OPENAI_API_KEY が設定されていません。",
+                     "⚠️  OPENAI_API_KEY is not set."))
+            print(tr("   settings.example.txt を settings.txt という名前でコピーし、API キーを記入してください",
+                     "   Copy settings.example.txt to settings.txt and write your API key in it."))
+            print(tr("   API キーなしで試す場合はテキストモード: --text",
+                     "   To try it without an API key, use text mode: --text"))
             sys.exit(1)
         from dialogue.prompts import build_system_prompt
         system_prompt = build_system_prompt(scene_cfg.LOCATIONS)
@@ -400,8 +463,10 @@ def main():
             key_callback=on_key)
     except RuntimeError as e:
         if sys.platform == "darwin":
-            print(f"\nMuJoCo ウィンドウの起動に失敗しました: {e}")
-            print("macOS では mjpython で実行してください:  mjpython main.py")
+            print(tr(f"\nMuJoCo ウィンドウの起動に失敗しました: {e}",
+                     f"\nFailed to open the MuJoCo window: {e}"))
+            print(tr("macOS では mjpython で実行してください:  mjpython main.py",
+                     "On macOS, run it with mjpython:  mjpython main.py"))
             sys.exit(1)
         raise
 
@@ -410,8 +475,10 @@ def main():
         view_ctl.viewer = viewer
         # 起動時はお客様視点（user_eye）。Z キーでフリー視点や他カメラに切り替え可能
         view_ctl.start_at("user_eye")
-        print("シミュレーションウィンドウを開きました（ドラッグで回転 / 右ドラッグで平行移動 / ホイールでズーム）")
-        print("Z キー: 視点切り替え / 矢印キー: 人間モデルを操作（↑↓ = 前進/後退, ←→ = 旋回）")
+        print(tr("シミュレーションウィンドウを開きました（ドラッグで回転 / 右ドラッグで平行移動 / ホイールでズーム）",
+                 "Simulation window opened (drag: rotate / right-drag: pan / wheel: zoom)"))
+        print(tr("Z キー: 視点切り替え / 矢印キー: 人間モデルを操作（↑↓ = 前進/後退, ←→ = 旋回）",
+                 "Z key: switch view / arrow keys: move the human model (↑↓ = forward/back, ←→ = turn)"))
         prev = time.perf_counter()
         while viewer.is_running():
             t0 = time.perf_counter()
@@ -431,7 +498,7 @@ def main():
             rest = dt - (time.perf_counter() - t0)
             if rest > 0:
                 time.sleep(rest)
-    print("ウィンドウが閉じられました。終了します。")
+    print(tr("ウィンドウが閉じられました。終了します。", "Window closed. Exiting."))
 
 
 if __name__ == "__main__":

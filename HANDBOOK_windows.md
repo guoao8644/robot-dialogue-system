@@ -304,6 +304,7 @@ copy settings.example.txt settings.txt
 
 ```
 OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+ROBOT_LANG=en
 SCENE=store
 VOICE=marin
 MODEL=gpt-realtime-2.1-mini
@@ -312,11 +313,16 @@ MODEL=gpt-realtime-2.1-mini
 | 項目 | 意味 |
 |---|---|
 | `OPENAI_API_KEY` | OpenAI の API キー。Part 3 で書き換えます |
+| `ROBOT_LANG` | 対話と表示の言語（`en` = 英語 / `ja` = 日本語）。**ここで `ja` に書き換えます** |
 | `SCENE` | 使うシーン（`store` のまま） |
 | `VOICE` | ロボットの声（marin / cedar / alloy / shimmer） |
 | `MODEL` | 使うモデル。変更不要 |
 
-> テキストモードは API キーを使わないので、**今は中身を編集しなくて構いません。**
+> **⚠️ `ROBOT_LANG=en` を `ROBOT_LANG=ja` に書き換えて保存してください。**
+> 既定は英語なので、そのままだとターミナルの表示もロボットの発話も英語になります。
+> この手順書は日本語モード（プロンプトは `prompt.txt`）の画面で説明しています。
+>
+> テキストモードは API キーを使わないので、**API キーは今は書き換えなくて構いません。**
 
 ### Step 2-2. 起動する
 
@@ -409,6 +415,7 @@ MuJoCo ウィンドウを**クリックしてアクティブにしてから**操
 
 ```
 OPENAI_API_KEY=sk-proj-abcdefg...
+ROBOT_LANG=ja
 SCENE=store
 VOICE=marin
 MODEL=gpt-realtime-2.1-mini

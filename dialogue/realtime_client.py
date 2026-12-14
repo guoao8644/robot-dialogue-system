@@ -22,6 +22,7 @@ import time
 
 import numpy as np
 
+from lang import tr, language
 from robot_sim.presets import MOTIONS
 
 SAMPLE_RATE = 24000
@@ -34,14 +35,19 @@ def build_tools(locations):
         {
             "type": "function",
             "name": "select_motion",
-            "description": "プリセット動作を再生する。話し始める前に毎回呼び出し、雰囲気に合う動作を選ぶ。",
+            "description": tr(
+                "プリセット動作を再生する。話し始める前に毎回呼び出し、雰囲気に合う動作を選ぶ。",
+                "Make the robot's body perform a preset gesture. Call this function at the "
+                "start of every reply, before you speak, with the gesture that fits the mood. "
+                "The gesture happens only through this call; it is never spoken."),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "motion_name": {
                         "type": "string",
                         "enum": list(MOTIONS.keys()),
-                        "description": "動作名（名前がそのまま意味になっている）",
+                        "description": tr("動作名（名前がそのまま意味になっている）",
+                                          "Gesture name (the name itself says what it means)"),
                     }
                 },
                 "required": ["motion_name"],
@@ -50,14 +56,16 @@ def build_tools(locations):
         {
             "type": "function",
             "name": "move_to",
-            "description": "店内のプリセット位置まで移動する（グリッドに沿って自動ナビゲーション）。",
+            "description": tr(
+                "店内のプリセット位置まで移動する（グリッドに沿って自動ナビゲーション）。",
+                "Walk to a preset location in the shop (automatic navigation along the grid)."),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "location": {
                         "type": "string",
                         "enum": list(locations.keys()),
-                        "description": "目的地の名前",
+                        "description": tr("目的地の名前", "Name of the destination"),
                     }
                 },
                 "required": ["location"],
@@ -66,13 +74,19 @@ def build_tools(locations):
         {
             "type": "function",
             "name": "come_to_user",
-            "description": "相手（部長）のいる場所まで歩いて行く。「ここまで来て」「こっちに来て」と言われたときに使う。",
+            "description": tr(
+                "相手（部長）のいる場所まで歩いて行く。「ここまで来て」「こっちに来て」と言われたときに使う。",
+                "Walk over to where the other person (the manager) is standing. "
+                "Use this when you are told \"come here\" or \"come over here\"."),
             "parameters": {"type": "object", "properties": {}},
         },
         {
             "type": "function",
             "name": "walk_command",
-            "description": "相対移動：前進・後退 N 歩、またはその場で左・右旋回 N 回。stop は停止。",
+            "description": tr(
+                "相対移動：前進・後退 N 歩、またはその場で左・右旋回 N 回。stop は停止。",
+                "Relative movement: N steps forward or backward, or N turns to the left "
+                "or right on the spot. stop halts the robot."),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -84,7 +98,8 @@ def build_tools(locations):
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 10,
-                        "description": "歩数・回数。省略時は 1。",
+                        "description": tr("歩数・回数。省略時は 1。",
+                                          "Number of steps or turns. Defaults to 1."),
                     },
                 },
                 "required": ["direction"],
@@ -93,7 +108,9 @@ def build_tools(locations):
         {
             "type": "function",
             "name": "get_status",
-            "description": "ロボットの現在位置・向き・実行中の動作を取得する。",
+            "description": tr(
+                "ロボットの現在位置・向き・実行中の動作を取得する。",
+                "Get the robot's current position, heading and the action in progress."),
             "parameters": {"type": "object", "properties": {}},
         },
     ]
@@ -139,12 +156,15 @@ class RealtimeDialogue:
         headers = {"Authorization": f"Bearer {self.api_key}"}
         if not self.is_ga:
             headers["OpenAI-Beta"] = "realtime=v1"
-        print(f"[realtime] {self.model} に接続中...")
+        print(tr(f"[realtime] {self.model} に接続中...",
+                 f"[realtime] connecting to {self.model}..."))
         self._ws = await websockets.connect(url, additional_headers=headers,
                                             max_size=10 * 1024 * 1024)
-        print("[realtime] 接続しました")
+        print(tr("[realtime] 接続しました", "[realtime] connected"))
 
         tools = build_tools(self.controller.locations)
+        # 音声認識（文字起こし）の言語も対話の言語に合わせる
+        transcription = {"model": "whisper-1", "language": language()}
         if self.is_ga:
             session = {
                 "type": "realtime",
@@ -153,7 +173,7 @@ class RealtimeDialogue:
                 "audio": {
                     "input": {
                         "format": {"type": "audio/pcm", "rate": SAMPLE_RATE},
-                        "transcription": {"model": "whisper-1", "language": "ja"},
+                        "transcription": transcription,
                         "turn_detection": {
                             "type": "server_vad",
                             "threshold": 0.6,
@@ -176,7 +196,7 @@ class RealtimeDialogue:
                 "voice": self.voice,
                 "input_audio_format": "pcm16",
                 "output_audio_format": "pcm16",
-                "input_audio_transcription": {"model": "whisper-1", "language": "ja"},
+                "input_audio_transcription": transcription,
                 "turn_detection": {
                     "type": "server_vad",
                     "threshold": 0.6,
@@ -204,7 +224,8 @@ class RealtimeDialogue:
         if self.audio_bridge is not None:
             # 差し替え口あり（VR）: ヘッドセットのマイク PCM を受け取る
             import queue as _queue
-            print("[audio] 外部マイク入力を使用します")
+            print(tr("[audio] 外部マイク入力を使用します",
+                     "[audio] using the external microphone input"))
             while True:
                 try:
                     chunk = self.audio_bridge.mic_q.get_nowait()
@@ -231,7 +252,8 @@ class RealtimeDialogue:
         with sd.RawInputStream(samplerate=DEVICE_RATE, channels=1, dtype="int16",
                                blocksize=BLOCK, device=self.mic_device,
                                callback=callback):
-            print("[audio] マイク開始 (48kHz→24kHz)")
+            print(tr("[audio] マイク開始 (48kHz→24kHz)",
+                     "[audio] microphone started (48kHz→24kHz)"))
             while True:
                 chunk = await queue.get()
                 # ロボット発話中のマイク入力は送らない（スピーカーの回り込みで
@@ -246,7 +268,8 @@ class RealtimeDialogue:
     async def play_audio(self):
         if self.audio_bridge is not None:
             # 差し替え口あり（VR）: ローカルスピーカーは使わない
-            print("[audio] ロボット音声は外部出力へ送信します")
+            print(tr("[audio] ロボット音声は外部出力へ送信します",
+                     "[audio] robot voice goes to the external output"))
             while True:
                 await asyncio.sleep(1.0)
 
@@ -271,7 +294,7 @@ class RealtimeDialogue:
                                     blocksize=BLOCK, device=self.out_device,
                                     callback=callback)
         with stream:
-            print("[audio] スピーカー開始")
+            print(tr("[audio] スピーカー開始", "[audio] speaker started"))
             while True:
                 await asyncio.sleep(0.1)
 
@@ -280,11 +303,18 @@ class RealtimeDialogue:
         c = self.controller
         if name == "select_motion":
             return c.command_motion(args.get("motion_name", ""))
+        if name in MOTIONS:
+            # モデルが動作名をそのまま関数名にして呼ぶことがある（nod {} / wave {} など）。
+            # エラーで突き返すと言い直しで 1 往復ぶん発話が遅れるので、そのまま再生する。
+            return c.command_motion(name)
         if name == "move_to":
             if not self._user_spoke:
                 return {"ok": False,
-                        "error": "お客様の返事を待ってから次の移動をしてください。"
-                                 "まず質問がないか聞いて、発話を終えてください。"}
+                        "error": tr(
+                            "お客様の返事を待ってから次の移動をしてください。"
+                            "まず質問がないか聞いて、発話を終えてください。",
+                            "Wait for the other person to reply before moving again. "
+                            "First ask whether they have any questions, then finish speaking.")}
             result = c.command_move_to(args.get("location", ""))
             if result.get("ok"):
                 self._user_spoke = False
@@ -301,11 +331,13 @@ class RealtimeDialogue:
             st = c.status()
             where = st.get("nearest_location", "?")
             if "user_direction" in st:
-                print(f"[robot] 状態確認 → 自分は {where} 付近 / 部長は "
-                      f"{st.get('user_nearest_location', '?')} 付近 "
-                      f"({st['user_direction']} {st['user_distance_m']}m)")
+                user_near = st.get("user_nearest_location", "?")
+                print(tr(f"[robot] 状態確認 → 自分は {where} 付近 / 部長は {user_near} 付近 "
+                         f"({st['user_direction']} {st['user_distance_m']}m)",
+                         f"[robot] status → robot near {where} / manager near {user_near} "
+                         f"({st['user_direction']}, {st['user_distance_m']} m)"))
             else:
-                print(f"[robot] 状態確認 → {where} 付近")
+                print(tr(f"[robot] 状態確認 → {where} 付近", f"[robot] status → near {where}"))
             return st
         return {"ok": False, "error": f"unknown tool {name}"}
 
@@ -340,9 +372,13 @@ class RealtimeDialogue:
             eta = result.get("eta_sec", 10)
             start_result = {
                 "ok": True, "status": "moving", "eta_sec": eta,
-                "note": ("移動を開始しました。今すぐ『では、こちらへどうぞ。"
-                         "ついてきてください』のように一言だけ声をかけてください。"
-                         "到着したら合図しますので、それまで場所の紹介はしないでください。"),
+                "note": tr(
+                    "移動を開始しました。今すぐ『では、こちらへどうぞ。"
+                    "ついてきてください』のように一言だけ声をかけてください。"
+                    "到着したら合図しますので、それまで場所の紹介はしないでください。",
+                    "Movement has started. Right now, say just one short line such as "
+                    "\"This way, please. Follow me.\" You will get a signal when you "
+                    "arrive; do not describe the place until then."),
             }
             await self._send({
                 "type": "conversation.item.create",
@@ -362,10 +398,14 @@ class RealtimeDialogue:
                     "role": "system",
                     "content": [{
                         "type": "input_text",
-                        "text": ((f"（{args.get('location', '')} に到着しました。"
-                                  "この場所を 1〜2 文で紹介してください。）")
+                        "text": (tr(f"（{args.get('location', '')} に到着しました。"
+                                    "この場所を 1〜2 文で紹介してください。）",
+                                    f"(You have arrived at {args.get('location', '')}. "
+                                    "Introduce this place in one or two sentences.)")
                                  if name == "move_to" else
-                                 "（部長のそばに到着しました。1〜2 文で声をかけてください。）"),
+                                 tr("（部長のそばに到着しました。1〜2 文で声をかけてください。）",
+                                    "(You have arrived next to the manager. "
+                                    "Say one or two sentences to them.)")),
                     }],
                 },
             })
@@ -398,12 +438,15 @@ class RealtimeDialogue:
             t = ev.get("type", "")
 
             if t == "session.created":
-                self.status_cb("接続済み")
-                print(f"[realtime] セッション確立 model={ev.get('session', {}).get('model', '?')}")
+                self.status_cb(tr("接続済み", "connected"))
+                print(tr("[realtime] セッション確立", "[realtime] session established")
+                      + f" model={ev.get('session', {}).get('model', '?')}")
                 if self.allow_barge_in:
-                    print("🎤 話しかけてください（話し始めるとロボットの発話は中断されます）\n")
+                    print(tr("🎤 話しかけてください（話し始めるとロボットの発話は中断されます）\n",
+                             "🎤 Go ahead and speak (speaking interrupts the robot)\n"))
                 else:
-                    print("🎤 話しかけてください（ロボットの発話が終わってから話してください）\n")
+                    print(tr("🎤 話しかけてください（ロボットの発話が終わってから話してください）\n",
+                             "🎤 Go ahead and speak (wait until the robot has finished talking)\n"))
 
             elif t in ("response.output_audio.delta", "response.audio.delta"):
                 b64 = ev.get("delta", "")
@@ -417,7 +460,7 @@ class RealtimeDialogue:
             elif t in ("response.output_audio_transcript.delta",
                        "response.audio_transcript.delta"):
                 if self._prefix_pending:
-                    print("🤖 ジーワン: ", end="", flush=True)
+                    print(tr("🤖 ジーワン: ", "🤖 G1: "), end="", flush=True)
                     self._prefix_pending = False
                 print(ev.get("delta", ""), end="", flush=True)
 
@@ -435,12 +478,12 @@ class RealtimeDialogue:
                 if self.audio_bridge is not None:
                     self.audio_bridge.clear()
                 self.controller.stop_gesture()
-                print("\n🎤 [聞き取り中...]")
+                print(tr("\n🎤 [聞き取り中...]", "\n🎤 [listening...]"))
 
             elif t == "conversation.item.input_audio_transcription.completed":
-                tr = (ev.get("transcript") or "").strip()
-                if tr:
-                    print(f"👤 ユーザー: {tr}")
+                heard = (ev.get("transcript") or "").strip()
+                if heard:
+                    print(tr("👤 ユーザー: ", "👤 You: ") + heard)
 
             elif t == "response.created":
                 # プレフィックスは最初の発話テキストが届いた時にだけ表示する
@@ -448,10 +491,12 @@ class RealtimeDialogue:
                 self._prefix_pending = True
 
             elif t == "error":
-                print(f"\n[realtime エラー] {ev.get('error', ev)}")
+                print(tr("\n[realtime エラー] ", "\n[realtime error] ") + f"{ev.get('error', ev)}")
 
     async def run(self):
         if not self.api_key:
-            raise RuntimeError("OPENAI_API_KEY が設定されていません（export OPENAI_API_KEY=sk-... を実行してください）")
+            raise RuntimeError(tr(
+                "OPENAI_API_KEY が設定されていません（export OPENAI_API_KEY=sk-... を実行してください）",
+                "OPENAI_API_KEY is not set (write it in settings.txt, or run: export OPENAI_API_KEY=sk-...)"))
         await self.connect()
         await asyncio.gather(self.stream_mic(), self.recv_loop(), self.play_audio())

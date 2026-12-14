@@ -1,28 +1,39 @@
-# このファイルを settings.txt という名前でコピーして使ってください（設定ファイル）:
+# Copy this file to settings.txt and edit the copy (this is the settings file):
 #   copy settings.example.txt settings.txt    (Windows)
 #   cp settings.example.txt settings.txt      (macOS)
+# Keep settings.txt on your own PC only. Do not hand it in with your coursework.
+#
+# このファイルを settings.txt という名前でコピーして使ってください（設定ファイル）。
 # settings.txt は自分の PC の中だけに置き、課題の提出物には含めないでください。
 
-# OpenAI API キー（必須）
+# OpenAI API key (required) / OpenAI API キー（必須）
 OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
 
+# Language of the dialogue and the terminal: en (English) or ja (日本語)
+# 対話と表示の言語。日本語で使うときは ja に書き換える
+#   en … prompt_en.txt    ja … prompt.txt
+ROBOT_LANG=en
+
+# Scene to use (a folder name under scenes/; default: store)
 # 使用するシーン（scenes/ のフォルダ名。デフォルト: store）
 SCENE=store
 
-# ロボットの声（marin / cedar / alloy / shimmer など）
+# The robot's voice (marin / cedar / alloy / shimmer, ...) / ロボットの声
 VOICE=marin
 
-# Realtime モデル（通常は変更不要）
-#   gpt-realtime-2.1-mini … 安価。授業ではこちらを使う
-#   gpt-realtime-2.1      … 高性能だが約 3 倍の料金
+# Realtime model (normally no need to change) / Realtime モデル（通常は変更不要）
+#   gpt-realtime-2.1-mini … cheap; use this one in class / 安価。授業ではこちらを使う
+#   gpt-realtime-2.1      … more capable, about 3x the price / 高性能だが約 3 倍の料金
 MODEL=gpt-realtime-2.1-mini
 
-# PICO VR 連携（plugin/ 参照。1 で有効）
+# PICO VR bridge (see plugin/; 1 = on) / PICO VR 連携（plugin/ 参照。1 で有効）
 # VR=1
 # VR_PORT=9101
 
+# Play the robot's voice on the PC speakers too during VR (so that people around can hear).
+# The headset keeps playing as well. Give the device as a number or part of its name
+# (omit it for the OS default output). List: python main.py --list-audio
 # VR 中でもロボットの声を PC のスピーカーから出す（周りにも聞かせたいとき）。
-# ヘッドセット側の音はそのまま鳴る。デバイスは番号か名前の一部で指定できる
-# （省略すると OS の既定の出力先）。一覧は python main.py --list-audio
+# デバイスは番号か名前の一部で指定できる（省略すると OS の既定の出力先）。
 # VR_SPEAKER=1
 # VR_SPEAKER_DEVICE=Jabra

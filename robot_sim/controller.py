@@ -26,7 +26,8 @@ from collections import deque
 import numpy as np
 
 from .motion_lib import load_motions, sample_motion, IDLE_POSE
-from .presets import MOTIONS
+from .presets import MOTIONS, motion_descriptions
+from lang import tr, desc as loc_desc
 
 # ── constants ─────────────────────────────────────────────────
 # 脚の寸法は g1.xml の "stand" キーフレームで FK 実測した値。ここがずれると
@@ -298,7 +299,7 @@ class RobotState:
 class RobotController:
     def __init__(self, motion_dir, locations, grid_cells,
                  walk_bounds=((-1.3, 1.3), (-0.6, 6.5)), start=None):
-        self.motions = load_motions(motion_dir, names=MOTIONS.keys(), descs=MOTIONS)
+        self.motions = load_motions(motion_dir, names=MOTIONS.keys(), descs=motion_descriptions())
         self.locations = locations
         self.grid_cells = set(grid_cells)
         self.walk_bounds = walk_bounds
@@ -312,7 +313,8 @@ class RobotController:
         # 対話相手（人間モデル）のワールド座標。ビューア側から毎フレーム更新される。
         # 実機のロボットが人の方を向くのと同じで、待機中は自動的にこちらを向く。
         self.user_pos = None
-        print(f"[robot] 動作プリセット: {len(self.motions)} 個 / 位置プリセット: {len(locations)} 個")
+        print(tr(f"[robot] 動作プリセット: {len(self.motions)} 個 / 位置プリセット: {len(locations)} 個",
+                 f"[robot] {len(self.motions)} motion presets / {len(locations)} location presets"))
 
     # ── called from the viewer thread ──
     def step(self, dt):
@@ -358,20 +360,25 @@ class RobotController:
         self.user_pos = (float(xy[0]), float(xy[1]))
 
     def user_bearing(self):
-        """相手が今どちら側にいるかを日本語で返す（get_status 用）。"""
+        """相手が今どちら側にいるかを現在の言語で返す（get_status 用）。
+
+        ここの言い回しはプロンプト（prompt.txt / prompt_en.txt）にも書いてあるので、
+        変えるときは両方をそろえること。"""
         if self.user_pos is None:
             return None
         with self._lock:
             pos, yaw = self.state.pos.copy(), self.state.yaw
         dx, dy = float(self.user_pos[0]) - pos[0], float(self.user_pos[1]) - pos[1]
         if dx * dx + dy * dy < 0.09:
-            return "目の前"
+            return tr("目の前", "right next to you")
         deg = math.degrees(ang_diff(math.atan2(dy, dx), yaw))
         if abs(deg) <= 30:
-            return "正面"
+            return tr("正面", "in front")
         if abs(deg) >= 150:
-            return "真後ろ"
-        return "左手側" if deg > 0 else "右手側"
+            return tr("真後ろ", "directly behind")
+        if deg > 0:
+            return tr("左手側", "to your left")
+        return tr("右手側", "to your right")
 
     def write_qpos(self, qpos):
         st = self.state
@@ -397,26 +404,27 @@ class RobotController:
     # ── commands (thread-safe, called from dialogue / text thread) ──
     def command_motion(self, name):
         if name not in self.motions:
-            return {"ok": False, "error": f"不明な動作: {name}"}
+            return {"ok": False, "error": tr(f"不明な動作: {name}", f"unknown motion: {name}")}
         with self._lock:
             # gestures replace any queued gesture but never interrupt movement
             if self._queue and not isinstance(self._queue[0], GestureAction):
-                return {"ok": False, "error": "移動中のため動作できません"}
+                return {"ok": False, "error": tr("移動中のため動作できません",
+                                                 "cannot gesture while moving")}
             self._queue.clear()
             self._queue.append(GestureAction(name, self.motions[name]))
-        print(f"[robot] 動作 → {name} ({MOTIONS.get(name, '')})")
+        print(tr("[robot] 動作", "[robot] motion") + f" → {name} ({motion_descriptions().get(name, '')})")
         return {"ok": True, "motion": name, "duration_sec": round(self.motions[name]["dur"], 1)}
 
     def command_move_to(self, location):
         if location not in self.locations:
-            return {"ok": False, "error": f"不明な位置: {location}"}
+            return {"ok": False, "error": tr(f"不明な位置: {location}", f"unknown location: {location}")}
         loc = self.locations[location]
         goal_cell = loc["cell"]
         with self._lock:
             start = self.state.pos.copy()
         path = plan_grid_path(start, goal_cell, self.grid_cells)
         if path is None:
-            return {"ok": False, "error": "経路が見つかりません"}
+            return {"ok": False, "error": tr("経路が見つかりません", "no path found")}
         actions = []
         pos = start
         for wp in path:
@@ -439,7 +447,8 @@ class RobotController:
         with self._lock:
             self._queue.clear()
             self._queue.append(SequenceAction(f"move_to:{location}", actions))
-        print(f"[robot] 移動 → {location} ({loc['desc']})、経由点 {len(path)} 個、約 {eta} 秒")
+        print(tr(f"[robot] 移動 → {location} ({loc_desc(loc)})、経由点 {len(path)} 個、約 {eta} 秒",
+                 f"[robot] move → {location} ({loc_desc(loc)}), {len(path)} waypoint(s), about {eta} s"))
         return {"ok": True, "moving_to": location, "eta_sec": eta}
 
     def command_come_to_user(self):
@@ -449,7 +458,8 @@ class RobotController:
         最も近いものを目的地にする。到着後は相手の方を向く（待機中の自動追従）。
         """
         if self.user_pos is None:
-            return {"ok": False, "error": "相手の位置が分かりません"}
+            return {"ok": False, "error": tr("相手の位置が分かりません",
+                                             "the other person's position is unknown")}
         ux, uy = self.user_pos
         with self._lock:
             start = self.state.pos.copy()
@@ -457,13 +467,15 @@ class RobotController:
         goal = next((c for c in cands
                      if math.hypot(c[0] - ux, c[1] - uy) >= 0.9), None)
         if goal is None:
-            return {"ok": False, "error": "近づける場所がありません"}
+            return {"ok": False, "error": tr("近づける場所がありません",
+                                             "there is no free spot near them to walk to")}
         if math.hypot(start[0] - ux, start[1] - uy) < 1.4:
             return {"ok": True, "already_near": True, "eta_sec": 0,
-                    "note": "すでに相手のすぐそばにいます。移動は不要です。"}
+                    "note": tr("すでに相手のすぐそばにいます。移動は不要です。",
+                               "You are already right next to them. No need to move.")}
         path = plan_grid_path(start, goal, self.grid_cells)
         if path is None:
-            return {"ok": False, "error": "経路が見つかりません"}
+            return {"ok": False, "error": tr("経路が見つかりません", "no path found")}
         actions, pos, dist, prev = [], start, 0.0, start
         for wp in path:
             wp = np.asarray(wp, dtype=float)
@@ -479,8 +491,10 @@ class RobotController:
             self._queue.clear()
             self._queue.append(SequenceAction("come_to_user", actions))
         near = self._nearest_location(goal)
-        print(f"[robot] 移動 → 部長のそば（{near} 付近）、約 {eta} 秒")
-        return {"ok": True, "moving_to": "部長のそば", "near_location": near, "eta_sec": eta}
+        print(tr(f"[robot] 移動 → 部長のそば（{near} 付近）、約 {eta} 秒",
+                 f"[robot] move → next to the manager (near {near}), about {eta} s"))
+        return {"ok": True, "moving_to": tr("部長のそば", "next to the manager"),
+                "near_location": near, "eta_sec": eta}
 
     def command_walk(self, direction, steps=1):
         steps = max(1, min(10, int(steps)))
@@ -499,17 +513,17 @@ class RobotController:
             target[1] = np.clip(target[1], *self.walk_bounds[1])
             action = WalkSegment(target, face=yaw)
         else:
-            return {"ok": False, "error": f"不明な方向: {direction}"}
+            return {"ok": False, "error": tr(f"不明な方向: {direction}", f"unknown direction: {direction}")}
         with self._lock:
             self._queue.clear()
             self._queue.append(action)
-        print(f"[robot] 歩行 → {direction} x{steps}")
+        print(tr("[robot] 歩行", "[robot] walk") + f" → {direction} x{steps}")
         return {"ok": True, "direction": direction, "steps": steps}
 
     def command_stop(self):
         with self._lock:
             self._queue.clear()
-        print("[robot] 停止")
+        print(tr("[robot] 停止", "[robot] stop"))
         return {"ok": True, "stopped": True}
 
     def stop_gesture(self):
